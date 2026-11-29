@@ -10,6 +10,240 @@ import {
 } from './appData'
 
 function AppShell() {
+  const [currentUser, setCurrentUser] = useState(undefined)
+  const [authError, setAuthError] = useState('')
+  const [showWorkspace, setShowWorkspace] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    request('/auth/me')
+      .then((user) => {
+        if (!cancelled) setCurrentUser(user)
+      })
+      .catch((error) => {
+        if (cancelled) return
+        if (error.status !== 401) setAuthError(error.message)
+        setCurrentUser(null)
+      })
+    return () => { cancelled = true }
+  }, [])
+
+  const logout = async () => {
+    try {
+      await request('/auth/logout', { method: 'POST' })
+      setCurrentUser(null)
+      setShowWorkspace(false)
+      setAuthError('')
+    } catch (error) {
+      setAuthError(error.message)
+    }
+  }
+
+  if (currentUser === undefined) {
+    return <main className="auth-page"><p role="status">Checking your account...</p></main>
+  }
+
+  if (!currentUser) {
+    return <AuthPage initialError={authError} onAuthenticated={setCurrentUser} />
+  }
+
+  if (!showWorkspace) {
+    return (
+      <AuthenticatedLanding
+        user={currentUser}
+        error={authError}
+        onContinue={() => setShowWorkspace(true)}
+        onLogout={logout}
+      />
+    )
+  }
+
+  return <Workspace currentUser={currentUser} logoutError={authError} onLogout={logout} />
+}
+
+function AuthPage({ initialError, onAuthenticated }) {
+  const [mode, setMode] = useState('login')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [role, setRole] = useState('STUDENT')
+  const [error, setError] = useState(initialError)
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [saving, setSaving] = useState(false)
+
+  const changeField = (key, setter) => (event) => {
+    setter(event.target.value)
+    setFieldErrors((current) => {
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+  }
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    setFieldErrors({})
+    let registered = false
+    try {
+      if (mode === 'register') {
+        await request('/users/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            firstName: firstName.trim(),
+            lastName: lastName.trim(),
+            email: email.trim(),
+            password,
+            role,
+          }),
+        })
+        registered = true
+      }
+      const user = await request('/users/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim(), password }),
+      })
+      onAuthenticated(user)
+    } catch (submitError) {
+      setError(registered
+        ? `Your account was created, but automatic sign-in failed. ${submitError.message}`
+        : submitError.message)
+      setFieldErrors(submitError.fieldErrors ?? {})
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const isRegistering = mode === 'register'
+  return (
+    <main className="auth-page">
+      <section className="auth-card" aria-labelledby="auth-title">
+        <div className="auth-brand">
+          <span className="brand-mark" aria-hidden="true"><img src="/adaptilearn-logo.svg" alt="" /></span>
+          <span>AdaptiLearn</span>
+        </div>
+        <p className="eyebrow">{isRegistering ? 'CREATE YOUR ACCOUNT' : 'WELCOME BACK'}</p>
+        <h1 id="auth-title">{isRegistering ? 'Start learning together.' : 'Sign in to continue.'}</h1>
+        <p className="auth-description">Use your AdaptiLearn account to access your learning workspace.</p>
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
+        <form className="auth-form" onSubmit={submit}>
+          {isRegistering && (
+            <>
+              <label htmlFor="auth-first-name">First name</label>
+              <input
+                id="auth-first-name"
+                autoComplete="given-name"
+                required
+                maxLength={100}
+                value={firstName}
+                aria-invalid={Boolean(fieldErrors.firstName)}
+                aria-describedby={fieldErrors.firstName ? 'auth-first-name-error' : undefined}
+                onChange={changeField('firstName', setFirstName)}
+              />
+              {fieldErrors.firstName && <small id="auth-first-name-error" className="field-error" role="alert">{fieldErrors.firstName}</small>}
+              <label htmlFor="auth-last-name">Last name</label>
+              <input
+                id="auth-last-name"
+                autoComplete="family-name"
+                required
+                maxLength={100}
+                value={lastName}
+                aria-invalid={Boolean(fieldErrors.lastName)}
+                aria-describedby={fieldErrors.lastName ? 'auth-last-name-error' : undefined}
+                onChange={changeField('lastName', setLastName)}
+              />
+              {fieldErrors.lastName && <small id="auth-last-name-error" className="field-error" role="alert">{fieldErrors.lastName}</small>}
+            </>
+          )}
+          <label htmlFor="auth-email">Email</label>
+          <input
+            id="auth-email"
+            type="email"
+            autoComplete="email"
+            required
+            maxLength={254}
+            value={email}
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
+            onChange={changeField('email', setEmail)}
+          />
+          {fieldErrors.email && <small id="auth-email-error" className="field-error" role="alert">{fieldErrors.email}</small>}
+          <label htmlFor="auth-password">Password</label>
+          <input
+            id="auth-password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete={isRegistering ? 'new-password' : 'current-password'}
+            required
+            minLength={isRegistering ? 8 : undefined}
+            maxLength={isRegistering ? 72 : undefined}
+            value={password}
+            aria-invalid={Boolean(fieldErrors.password)}
+            aria-describedby={fieldErrors.password ? 'auth-password-error' : undefined}
+            onChange={changeField('password', setPassword)}
+          />
+          {fieldErrors.password && <small id="auth-password-error" className="field-error" role="alert">{fieldErrors.password}</small>}
+          <label className="show-password-toggle">
+            <input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} />
+            Show password
+          </label>
+          {isRegistering && (
+            <>
+              <label htmlFor="auth-role">Account type</label>
+              <select
+                id="auth-role"
+                value={role}
+                aria-invalid={Boolean(fieldErrors.role)}
+                aria-describedby={fieldErrors.role ? 'auth-role-error' : undefined}
+                onChange={changeField('role', setRole)}
+              >
+                <option value="STUDENT">Student</option>
+                <option value="TEACHER">Teacher</option>
+              </select>
+              {fieldErrors.role && <small id="auth-role-error" className="field-error" role="alert">{fieldErrors.role}</small>}
+            </>
+          )}
+          <button type="submit" className="button button-primary auth-submit" disabled={saving}>
+            {saving ? 'Please wait...' : isRegistering ? 'Create account' : 'Log in'}
+          </button>
+        </form>
+        <p className="auth-switch">
+          {isRegistering ? 'Already have an account?' : 'New to AdaptiLearn?'}
+          {' '}
+          <button className="text-button" type="button" onClick={() => { setMode(isRegistering ? 'login' : 'register'); setError(''); setFieldErrors({}) }}>
+            {isRegistering ? 'Log in' : 'Create an account'}
+          </button>
+        </p>
+      </section>
+    </main>
+  )
+}
+
+function AuthenticatedLanding({ user, error, onContinue, onLogout }) {
+  const roleLabel = user.role === 'TEACHER' ? 'Teacher' : 'Student'
+  return (
+    <main className="auth-page">
+      <section className="auth-card auth-welcome" aria-labelledby="welcome-title">
+        <div className="auth-brand">
+          <span className="brand-mark" aria-hidden="true"><img src="/adaptilearn-logo.svg" alt="" /></span>
+          <span>AdaptiLearn</span>
+        </div>
+        <p className="eyebrow">{roleLabel.toUpperCase()} ACCOUNT</p>
+        <h1 id="welcome-title">Welcome, {user.fullName}.</h1>
+        <p className="auth-description">You are signed in as a {roleLabel.toLowerCase()}.</p>
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
+        <div className="auth-actions">
+          <button className="button button-primary" onClick={onContinue}>Continue to workspace</button>
+          <button className="button button-quiet" onClick={onLogout}>Log out</button>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+function Workspace({ currentUser, logoutError, onLogout }) {
   const [records, setRecords] = useState({})
   const [activeKey, setActiveKey] = useState('dashboard')
   const [search, setSearch] = useState('')
@@ -218,10 +452,15 @@ function AppShell() {
       <main className="main-panel">
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> {activeResource?.label ?? 'Overview'}</div>
-          <span className="connection-indicator"><i aria-hidden="true" />Local workspace</span>
+          <div className="workspace-account">
+            <span className="workspace-user">{currentUser.fullName}<small>{currentUser.role === 'TEACHER' ? 'Teacher' : 'Student'}</small></span>
+            <span className="connection-indicator"><i aria-hidden="true" />Signed in</span>
+            <button type="button" className="text-button" onClick={onLogout}>Log out</button>
+          </div>
         </header>
 
         <div className="page-content">
+          {logoutError && <div className="alert alert-error" role="alert">{logoutError}</div>}
           {error && (
             <div className="alert alert-error" role="alert">
               <span>{error}</span>
