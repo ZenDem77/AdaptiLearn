@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './App.css'
 import { request } from './api'
+import LessonQuizPanel from './LessonQuizPanel'
 import PracticePanel from './PracticePanel'
 import {
   EMPTY_RECORDS,
@@ -439,6 +440,12 @@ function Workspace({ currentUser, logoutError, onLogout }) {
         records={records}
         loading={loading}
         showPractice={currentUser.role === 'STUDENT'}
+        onLessonQuizzesClick={() => {
+          setActiveKey('lesson-quizzes')
+          setSearch('')
+          setError('')
+          setNotice('')
+        }}
         onOverviewClick={() => {
           setActiveKey('dashboard')
           setSearch('')
@@ -459,7 +466,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
 
       <main className="main-panel">
         <header className="topbar">
-          <div className="breadcrumb">Workspace <span>/</span> {activeResource?.label ?? 'Overview'}</div>
+          <div className="breadcrumb">Workspace <span>/</span> {activeResource?.label ?? (activeKey === 'lesson-quizzes' ? 'Lesson quizzes' : activeKey === 'practice' ? 'Practice math' : 'Overview')}</div>
           <div className="workspace-account">
             <span className="workspace-user">{currentUser.fullName}<small>{currentUser.role === 'TEACHER' ? 'Teacher' : 'Student'}</small></span>
             <span className="connection-indicator"><i aria-hidden="true" />Signed in</span>
@@ -486,6 +493,8 @@ function Workspace({ currentUser, logoutError, onLogout }) {
             }} showPractice={currentUser.role === 'STUDENT'} onPractice={() => setActiveKey('practice')} />
           ) : activeKey === 'practice' && currentUser.role === 'STUDENT' ? (
             <PracticePanel />
+          ) : activeKey === 'lesson-quizzes' && currentUser.role === 'STUDENT' ? (
+            <LessonQuizPanel />
           ) : activeResource ? (
             <ResourcePanel
               resource={activeResource}
@@ -558,7 +567,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
   )
 }
 
-function Sidebar({ activeKey, records, loading, showPractice, onOverviewClick, onPracticeClick, onResourceClick }) {
+function Sidebar({ activeKey, records, loading, showPractice, onOverviewClick, onPracticeClick, onLessonQuizzesClick, onResourceClick }) {
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <button className="brand" onClick={onOverviewClick}>
@@ -572,6 +581,11 @@ function Sidebar({ activeKey, records, loading, showPractice, onOverviewClick, o
       {showPractice && (
         <button className={`nav-item ${activeKey === 'practice' ? 'active' : ''}`} onClick={onPracticeClick}>
           <span className="nav-icon" aria-hidden="true">M</span> Practice math
+        </button>
+      )}
+      {showPractice && (
+        <button className={`nav-item ${activeKey === 'lesson-quizzes' ? 'active' : ''}`} onClick={onLessonQuizzesClick}>
+          <span className="nav-icon" aria-hidden="true">L</span> Lesson quizzes
         </button>
       )}
       <div className="nav-label nav-label-spaced">LEARNING DATA</div>
