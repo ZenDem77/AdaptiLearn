@@ -3,6 +3,7 @@ import './App.css'
 import { request } from './api'
 import LessonQuizPanel from './LessonQuizPanel'
 import PracticePanel from './PracticePanel'
+import TeacherPerformancePanel from './TeacherPerformancePanel'
 import {
   EMPTY_RECORDS,
   displayValue,
@@ -443,6 +444,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
         records={records}
         loading={loading}
         showPractice={currentUser.role === 'STUDENT'}
+        showTeacherPerformance={currentUser.role === 'TEACHER'}
         onLessonQuizzesClick={() => {
           setActiveKey('lesson-quizzes')
           setSearch('')
@@ -459,6 +461,12 @@ function Workspace({ currentUser, logoutError, onLogout }) {
           setError('')
           setNotice('')
         }}
+        onTeacherPerformanceClick={() => {
+          setActiveKey('teacher-performance')
+          setSearch('')
+          setError('')
+          setNotice('')
+        }}
         onResourceClick={(key) => {
           setActiveKey(key)
           setSearch('')
@@ -469,7 +477,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
 
       <main className="main-panel">
         <header className="topbar">
-          <div className="breadcrumb">Workspace <span>/</span> {activeResource?.label ?? (activeKey === 'lesson-quizzes' ? 'Lesson quizzes' : activeKey === 'practice' ? 'Practice math' : currentUser.role === 'STUDENT' ? 'My progress' : 'Overview')}</div>
+          <div className="breadcrumb">Workspace <span>/</span> {activeResource?.label ?? (activeKey === 'teacher-performance' ? 'Class performance' : activeKey === 'lesson-quizzes' ? 'Lesson quizzes' : activeKey === 'practice' ? 'Practice math' : currentUser.role === 'STUDENT' ? 'My progress' : 'Overview')}</div>
           <div className="workspace-account">
             <span className="workspace-user">{currentUser.fullName}<small>{currentUser.role === 'TEACHER' ? 'Teacher' : 'Student'}</small></span>
             <span className="connection-indicator"><i aria-hidden="true" />Signed in</span>
@@ -498,13 +506,18 @@ function Workspace({ currentUser, logoutError, onLogout }) {
                 onPractice={() => setActiveKey('practice')}
               />
             ) : (
-              <Dashboard records={records} loading={loading} onSelect={(key) => {
-                setActiveKey(key)
-                setSearch('')
-                setError('')
-                setNotice('')
-              }} showPractice={false} onPractice={() => setActiveKey('practice')} />
+              <>
+                <TeacherPerformancePanel embedded />
+                <Dashboard records={records} loading={loading} onSelect={(key) => {
+                  setActiveKey(key)
+                  setSearch('')
+                  setError('')
+                  setNotice('')
+                }} showPractice={false} onPractice={() => setActiveKey('practice')} />
+              </>
             )
+          ) : activeKey === 'teacher-performance' && currentUser.role === 'TEACHER' ? (
+            <TeacherPerformancePanel />
           ) : activeKey === 'practice' && currentUser.role === 'STUDENT' ? (
             <PracticePanel />
           ) : activeKey === 'lesson-quizzes' && currentUser.role === 'STUDENT' ? (
@@ -581,7 +594,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
   )
 }
 
-function Sidebar({ activeKey, records, loading, showPractice, onOverviewClick, onPracticeClick, onLessonQuizzesClick, onResourceClick }) {
+function Sidebar({ activeKey, records, loading, showPractice, showTeacherPerformance, onOverviewClick, onPracticeClick, onLessonQuizzesClick, onTeacherPerformanceClick, onResourceClick }) {
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <button className="brand" onClick={onOverviewClick}>
@@ -592,6 +605,11 @@ function Sidebar({ activeKey, records, loading, showPractice, onOverviewClick, o
       <button className={`nav-item ${activeKey === 'dashboard' ? 'active' : ''}`} onClick={onOverviewClick}>
         <span className="nav-icon" aria-hidden="true">D</span> {showPractice ? 'My progress' : 'Overview'}
       </button>
+      {showTeacherPerformance && (
+        <button className={`nav-item ${activeKey === 'teacher-performance' ? 'active' : ''}`} onClick={onTeacherPerformanceClick}>
+          <span className="nav-icon" aria-hidden="true">P</span> Class performance
+        </button>
+      )}
       {showPractice && (
         <button className={`nav-item ${activeKey === 'practice' ? 'active' : ''}`} onClick={onPracticeClick}>
           <span className="nav-icon" aria-hidden="true">M</span> Practice math
