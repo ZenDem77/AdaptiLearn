@@ -1537,3 +1537,232 @@ tbody tr:hover {
     margin-top: 12px;
   }
 }
+
+.student-progress-hero {
+  min-height: 180px;
+  align-items: flex-start;
+}
+
+.student-progress-hero h1 {
+  max-width: 620px;
+}
+
+.student-progress-hero > div:first-child > p {
+  max-width: 560px;
+  margin-bottom: 0;
+  color: #66746b;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.student-progress-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 17px;
+}
+
+.student-progress-stats {
+  margin-bottom: 31px;
+}
+
+.student-progress-list {
+  overflow: hidden;
+}
+
+.student-progress-table-head,
+.student-progress-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(105px, 0.9fr) minmax(145px, 1.3fr) minmax(85px, 0.7fr);
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+}
+
+.student-progress-table-head {
+  border-bottom: 1px solid var(--line);
+  color: #828d86;
+  background: #fafcfb;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.student-progress-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.student-progress-row {
+  min-height: 67px;
+  border-bottom: 1px solid var(--line);
+  color: #606b65;
+  font-size: 12px;
+}
+
+.student-progress-row:last-child {
+  border-bottom: 0;
+}
+
+.student-progress-lesson {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.student-progress-status {
+  justify-self: start;
+  padding: 5px 8px;
+  border-radius: 999px;
+  color: #65736b;
+  background: #f0f3f1;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.student-progress-status-complete,
+.student-progress-status-completed,
+.student-progress-status-done {
+  color: #36795e;
+  background: #eaf4ed;
+}
+
+.student-progress-status-in-progress {
+  color: #8a7143;
+  background: #f6f1e7;
+}
+
+.student-progress-skill {
+  display: grid;
+  gap: 7px;
+}
+
+.student-progress-skill-track {
+  overflow: hidden;
+  height: 5px;
+  border-radius: 999px;
+  background: #edf1ed;
+}
+
+.student-progress-skill-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green);
+}
+
+.student-progress-time {
+  color: #758078;
+  white-space: nowrap;
+}
+
+.student-progress-empty {
+  margin: 0;
+  padding: 34px 20px;
+  color: #68746d;
+  font-size: 12px;
+  text-align: center;
+}
+
+.student-progress-empty strong {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.student-progress-empty p {
+  margin-bottom: 16px;
+}
+
+.student-progress-loading-row {
+  display: grid;
+  min-height: 67px;
+  grid-template-columns: minmax(0, 2fr) minmax(105px, 0.9fr) minmax(145px, 1.3fr) minmax(85px, 0.7fr);
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.student-progress-loading-lesson {
+  width: min(220px, 100%);
+  height: 13px;
+}
+
+.student-progress-loading-status {
+  width: 70px;
+  height: 21px;
+  border-radius: 999px;
+}
+
+.student-progress-loading-skill {
+  width: 100%;
+  height: 13px;
+}
+
+.student-progress-loading-time {
+  width: 48px;
+  height: 13px;
+}
+
+@media (max-width: 720px) {
+  .student-progress-table-head,
+  .student-progress-row,
+  .student-progress-loading-row {
+    grid-template-columns: minmax(0, 1.5fr) minmax(90px, 0.8fr) minmax(125px, 1.2fr) minmax(70px, 0.7fr);
+    gap: 10px;
+    padding-inline: 14px;
+  }
+}
+
+@media (max-width: 520px) {
+  .student-progress-hero {
+    min-height: 0;
+    padding: 24px;
+  }
+
+  .student-progress-hero h1 {
+    max-width: 300px;
+  }
+
+  .student-progress-table-head {
+    display: none;
+  }
+
+  .student-progress-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px 12px;
+    padding: 15px;
+  }
+
+  .student-progress-lesson {
+    grid-column: 1 / -1;
+  }
+
+  .student-progress-skill {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .student-progress-time {
+    grid-column: 2;
+    grid-row: 3;
+    text-align: right;
+  }
+
+  .student-progress-loading-row {
+    grid-template-columns: minmax(0, 1fr) 70px;
+    gap: 9px 12px;
+    padding: 15px;
+  }
+
+  .student-progress-loading-skill {
+    grid-column: 1;
+  }
+
+  .student-progress-loading-time {
+    grid-column: 2;
+    justify-self: end;
+  }
+}

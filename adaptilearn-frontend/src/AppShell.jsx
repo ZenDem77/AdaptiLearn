@@ -275,11 +275,14 @@ function Workspace({ currentUser, logoutError, onLogout }) {
 
   const fetchRecords = useCallback(async () => {
     const entries = await Promise.all(resources.map(async (resource) => {
-      const data = await request(resource.endpoint)
+      const endpoint = resource.key === 'progress' && currentUser.role === 'STUDENT'
+        ? `${resource.endpoint}?userId=${encodeURIComponent(currentUser.id)}`
+        : resource.endpoint
+      const data = await request(endpoint)
       return [resource.key, data]
     }))
     return Object.fromEntries(entries)
-  }, [])
+  }, [currentUser.id, currentUser.role])
 
   const loadRecords = useCallback(async (showConnectionPageOnFailure = false) => {
     try {
@@ -466,7 +469,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
 
       <main className="main-panel">
         <header className="topbar">
-          <div className="breadcrumb">Workspace <span>/</span> {activeResource?.label ?? (activeKey === 'lesson-quizzes' ? 'Lesson quizzes' : activeKey === 'practice' ? 'Practice math' : 'Overview')}</div>
+          <div className="breadcrumb">Workspace <span>/</span> {activeResource?.label ?? (activeKey === 'lesson-quizzes' ? 'Lesson quizzes' : activeKey === 'practice' ? 'Practice math' : currentUser.role === 'STUDENT' ? 'My progress' : 'Overview')}</div>
           <div className="workspace-account">
             <span className="workspace-user">{currentUser.fullName}<small>{currentUser.role === 'TEACHER' ? 'Teacher' : 'Student'}</small></span>
             <span className="connection-indicator"><i aria-hidden="true" />Signed in</span>
@@ -485,12 +488,23 @@ function Workspace({ currentUser, logoutError, onLogout }) {
           {notice && <div className="alert alert-success" role="status">{notice}</div>}
 
           {activeKey === 'dashboard' ? (
-            <Dashboard records={records} loading={loading} onSelect={(key) => {
-              setActiveKey(key)
-              setSearch('')
-              setError('')
-              setNotice('')
-            }} showPractice={currentUser.role === 'STUDENT'} onPractice={() => setActiveKey('practice')} />
+            currentUser.role === 'STUDENT' ? (
+              <StudentProgressDashboard
+                user={currentUser}
+                records={records}
+                loading={loading}
+                hasError={Boolean(error || connectionError)}
+                onViewLessons={() => setActiveKey('lesson-quizzes')}
+                onPractice={() => setActiveKey('practice')}
+              />
+            ) : (
+              <Dashboard records={records} loading={loading} onSelect={(key) => {
+                setActiveKey(key)
+                setSearch('')
+                setError('')
+                setNotice('')
+              }} showPractice={false} onPractice={() => setActiveKey('practice')} />
+            )
           ) : activeKey === 'practice' && currentUser.role === 'STUDENT' ? (
             <PracticePanel />
           ) : activeKey === 'lesson-quizzes' && currentUser.role === 'STUDENT' ? (
@@ -576,7 +590,7 @@ function Sidebar({ activeKey, records, loading, showPractice, onOverviewClick, o
       </button>
       <div className="nav-label">WORKSPACE</div>
       <button className={`nav-item ${activeKey === 'dashboard' ? 'active' : ''}`} onClick={onOverviewClick}>
-        <span className="nav-icon" aria-hidden="true">D</span> Overview
+        <span className="nav-icon" aria-hidden="true">D</span> {showPractice ? 'My progress' : 'Overview'}
       </button>
       {showPractice && (
         <button className={`nav-item ${activeKey === 'practice' ? 'active' : ''}`} onClick={onPracticeClick}>
@@ -608,6 +622,129 @@ function Sidebar({ activeKey, records, loading, showPractice, onOverviewClick, o
       </div>
     </aside>
   )
+}
+
+function StudentProgressDashboard({ user, records, loading, hasError, onViewLessons, onPractice }) {
+  const progress = records.progress ?? EMPTY_RECORDS
+  const skillLevels = progress
+    .map((record) => Number(record.skillLevel))
+    .filter(Number.isFinite)
+  const averageSkill = skillLevels.length
+    ? skillLevels.reduce((sum, skillLevel) => sum + skillLevel, 0) / skillLevels.length
+    : null
+  const completedLessons = progress.filter((record) =>
+    ['complete', 'completed', 'done'].includes(String(record.status ?? '').trim().toLowerCase()),
+  ).length
+
+  return (
+    <>
+      <section className="welcome-panel student-progress-hero">
+        <div>
+          <p className="eyebrow">YOUR LEARNING PROGRESS</p>
+          <h1>Keep building your skills, {user.firstName}.</h1>
+          <p>See how you are progressing across your lessons and the skills you have developed.</p>
+          <div className="student-progress-actions">
+            <button className="button button-primary" onClick={onViewLessons}>View lessons</button>
+            <button className="button button-quiet" onClick={onPractice}>Practice math</button>
+          </div>
+        </div>
+      </section>
+
+      <section className="overview-stats student-progress-stats" aria-label="Progress summary" aria-busy={loading}>
+        <article className="stat-card">
+          <span className="stat-icon">01</span>
+          <p>Lessons tracked</p>
+          <strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : progress.length}</strong>
+          <small>Your recorded lesson progress</small>
+        </article>
+        <article className="stat-card">
+          <span className="stat-icon">02</span>
+          <p>Lessons completed</p>
+          <strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : completedLessons}</strong>
+          <small>Marked complete</small>
+        </article>
+        <article className="stat-card">
+          <span className="stat-icon">03</span>
+          <p>Average skill level</p>
+          <strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : averageSkill === null ? '—' : `${Math.round(averageSkill)}%`}</strong>
+          <small>Across lessons with a skill score</small>
+        </article>
+      </section>
+
+      <section className="section-heading">
+        <div><p className="eyebrow">YOUR LESSONS</p><h2>Progress by lesson</h2></div>
+      </section>
+      <section className="panel student-progress-list" aria-label="Progress by lesson" aria-busy={loading}>
+        {loading ? (
+          <div className="student-progress-loading">
+            <span className="visually-hidden" role="status">Loading your progress</span>
+            {Array.from({ length: 3 }, (_, index) => (
+              <div className="student-progress-loading-row" key={index} aria-hidden="true">
+                <span className="skeleton student-progress-loading-lesson" />
+                <span className="skeleton student-progress-loading-status" />
+                <span className="skeleton student-progress-loading-skill" />
+                <span className="skeleton student-progress-loading-time" />
+              </div>
+            ))}
+          </div>
+        ) : hasError ? (
+          <p className="student-progress-empty">Your progress could not be loaded. Use Retry above to try again.</p>
+        ) : progress.length === 0 ? (
+          <div className="student-progress-empty">
+            <strong>No progress records yet</strong>
+            <p>Start a lesson to see your progress and skill levels here.</p>
+            <button className="button button-primary" onClick={onViewLessons}>Browse lessons</button>
+          </div>
+        ) : (
+          <>
+            <div className="student-progress-table-head" aria-hidden="true">
+              <span>Lesson</span><span>Status</span><span>Skill level</span><span>Time spent</span>
+            </div>
+            <ul className="student-progress-rows">
+              {progress.map((record) => {
+                const status = String(record.status ?? 'Not started')
+                const statusClass = status.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+                const skillLevel = Number(record.skillLevel)
+                const hasSkillLevel = Number.isFinite(skillLevel)
+                return (
+                  <li className="student-progress-row" key={record.id}>
+                    <strong className="student-progress-lesson">{record.lesson?.title ?? 'Untitled lesson'}</strong>
+                    <span className={`student-progress-status student-progress-status-${statusClass}`}>{status}</span>
+                    <div className="student-progress-skill">
+                      <span>{hasSkillLevel ? `${Math.round(skillLevel)}%` : '—'}</span>
+                      {hasSkillLevel && (
+                        <div
+                          className="student-progress-skill-track"
+                          role="progressbar"
+                          aria-label={`${record.lesson?.title ?? 'Lesson'} skill level`}
+                          aria-valuemin="0"
+                          aria-valuemax="100"
+                          aria-valuenow={skillLevel}
+                        >
+                          <span style={{ width: `${Math.min(100, Math.max(0, skillLevel))}%` }} />
+                        </div>
+                      )}
+                    </div>
+                    <span className="student-progress-time">{formatProgressDuration(record.completionTime)}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )}
+      </section>
+    </>
+  )
+}
+
+function formatProgressDuration(seconds) {
+  const totalSeconds = Math.max(0, Math.floor(Number(seconds) || 0))
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const remainingSeconds = totalSeconds % 60
+  if (hours) return `${hours}h ${minutes}m`
+  if (minutes) return `${minutes}m ${remainingSeconds}s`
+  return `${remainingSeconds}s`
 }
 
 function Dashboard({ records, loading, onSelect, showPractice, onPractice }) {
