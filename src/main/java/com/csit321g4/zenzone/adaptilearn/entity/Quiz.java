@@ -23,9 +23,12 @@ public class Quiz {
     @Column(nullable = false)
     private String title;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "lesson_id", nullable = false)
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "lesson_id")
     private Lesson lesson;
+
+    @Column(unique = true)
+    private String topicKey;
 
     private LocalDateTime createdAt;
 

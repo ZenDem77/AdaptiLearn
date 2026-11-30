@@ -4,6 +4,7 @@ import com.csit321g4.zenzone.adaptilearn.repository.UserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -72,6 +73,9 @@ public class SecurityConfig {
             .securityContext(context -> context.securityContextRepository(securityContextRepository))
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers("/api/users/register", "/api/users/login", "/api/auth/csrf").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/questions/**", "/api/quizzes/**", "/api/attempts/**").hasRole("TEACHER")
+                    .requestMatchers(HttpMethod.PUT, "/api/questions/**", "/api/quizzes/**", "/api/attempts/**").hasRole("TEACHER")
+                    .requestMatchers(HttpMethod.DELETE, "/api/questions/**", "/api/quizzes/**", "/api/attempts/**").hasRole("TEACHER")
                     .requestMatchers("/api/**").authenticated()
                     .anyRequest().permitAll())
             .exceptionHandling(exceptions -> exceptions

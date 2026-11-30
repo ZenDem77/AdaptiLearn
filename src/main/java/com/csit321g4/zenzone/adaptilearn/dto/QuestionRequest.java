@@ -12,6 +12,8 @@ public record QuestionRequest(
         @NotEmpty List<String> options,
         @NotBlank String correctAnswer,
         @NotNull Difficulty difficulty,
-        @NotNull Long quizId
+        @NotNull Long quizId,
+        String skillTag,
+        String gradeBand
 ) {
 }

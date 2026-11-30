@@ -33,6 +33,12 @@ public class Question {
     @Column(nullable = false)
     private String correctAnswer;
 
+    @Column(length = 120)
+    private String skillTag;
+
+    @Column(length = 40)
+    private String gradeBand;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Difficulty difficulty;

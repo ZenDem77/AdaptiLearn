@@ -65,6 +65,8 @@ public class QuestionService {
         question.setOptions(new ArrayList<>(request.options()));
         question.setCorrectAnswer(request.correctAnswer());
         question.setDifficulty(request.difficulty());
+        question.setSkillTag(request.skillTag());
+        question.setGradeBand(request.gradeBand());
         question.setQuiz(quizService.findById(request.quizId()));
     }
 }

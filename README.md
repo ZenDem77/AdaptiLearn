@@ -2,6 +2,10 @@
 
 AdaptiLearn is a Spring Boot REST API with a React/Vite workspace for managing the entities in the project class diagram.
 
+The student workspace includes a starter math question bank: Number & Operations, Algebra & Patterns, and Geometry & Data. Each topic has Foundation, Growing, and Challenge tiers with grade-band and skill tags, and draws 10 questions from a 12-question pool per tier. The bank includes representative elementary, middle-school, and high-school skills; it is not a comprehensive or standards-aligned K-12 curriculum.
+
+Students start each topic at the Growing tier. After a submitted 10-question attempt, a score below 60% moves that topic down one tier, a score above 80% moves it up one tier, and scores from 60% through 80% leave it unchanged. The tier is bounded at Foundation and Challenge, and progress is tracked independently for each topic. Skipped questions count as incorrect.
+
 ## Requirements
 
 - JDK 17 or newer (the Maven project targets Java 17)
@@ -66,7 +70,14 @@ Each resource supports list, get-by-ID, update, and delete routes. All `/api/**`
 
 Classrooms accept `studentIds` to enroll students. Lessons require `teacherId` and `classroomId`; quizzes require `lessonId`; adaptive rules require `quizId`; questions require `quizId`; progress requires `userId` and `lessonId`; attempts require `studentId`, `quizId`, difficulty, and an answers map; notifications require `userId`.
 
-Questions may be filtered with `quizId` and `difficulty`; lessons, quizzes, progress, attempts, and notifications support their corresponding owner/parent query parameters.
+Questions may be filtered with `quizId` and `difficulty`; lessons, quizzes, progress, attempts, and notifications support their corresponding owner/parent query parameters. Student question-list responses omit correct answers; teachers retain the answer key in the management API.
+
+Student quiz endpoints:
+
+- `GET /api/learning/quizzes` returns the three premade quizzes, question pools without answer keys, and each student's current tier.
+- `POST /api/learning/attempts` scores a student's selected 10 questions and records the result. The authenticated student identity is used; clients cannot choose another student's ID.
+
+Question, quiz, and generic attempt create/update/delete endpoints are teacher-only. Custom quizzes continue to use the lesson relationship; premade quizzes are available without teacher-created lessons.
 
 ## Authentication
 
@@ -74,7 +85,7 @@ Students and teachers can self-register through `POST /api/users/register` with 
 
 Log in with `POST /api/users/login` using `email` and `password`. Successful login creates a server-side session and returns the signed-in user's public profile; the session identifier is an HttpOnly, SameSite=Lax cookie. `GET /api/auth/me` returns the current user's profile, and `POST /api/auth/logout` invalidates the session. The frontend keeps the session cookie automatically and sends the CSRF token from `GET /api/auth/csrf` on state-changing requests.
 
-For HTTPS deployments, set `SESSION_COOKIE_SECURE=true` so the session cookie is sent only over secure connections. Authentication is required for API access, but role-specific authorization and learning features are not implemented yet; both roles can access the existing authenticated workspace.
+For HTTPS deployments, set `SESSION_COOKIE_SECURE=true` so the session cookie is sent only over secure connections. Authentication is required for API access. Students can use the adaptive math quizzes; teachers can manage quiz, question, and generic attempt records. The remaining workspace resources are shared in this initial release.
 
 To confirm the correct backend is running, `GET http://localhost:8080/api/auth/csrf` should return `200`, and `GET http://localhost:8080/api/auth/me` should return `401` while signed out. A `404` for either route usually means an older/different Spring Boot app is still serving port 8080. Stop that verified process and restart this repository's backend from its root using `.\mvnw.cmd spring-boot:run`. If registration cannot connect to MySQL, confirm the XAMPP MySQL service is running and that `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` match the configured local database; repository defaults are `localhost:3306/adaptilearn`, `root`, and a blank password.
 

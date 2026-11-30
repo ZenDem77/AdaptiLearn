@@ -38,6 +38,8 @@ public class QuizAttempt {
 
     private long completionTimeSeconds;
 
+    private Boolean learnerSubmission;
+
     private LocalDateTime submittedAt;
 
     @PrePersist
