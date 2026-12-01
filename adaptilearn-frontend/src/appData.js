@@ -7,13 +7,15 @@ export const resources = [
     endpoint: '/users',
     createEndpoint: '/users/register',
     columns: [
-      { key: 'fullName', label: 'Name' },
+      { key: 'firstName', label: 'First name' },
+      { key: 'lastName', label: 'Last name' },
       { key: 'email', label: 'Email' },
       { key: 'role', label: 'Role' },
       { key: 'rewardPoints', label: 'Points' },
     ],
     fields: [
-      { key: 'fullName', label: 'Full name', required: true },
+      { key: 'firstName', label: 'First name', required: true },
+      { key: 'lastName', label: 'Last name', required: true },
       { key: 'email', label: 'Email', type: 'email', required: true },
       { key: 'password', label: 'Password', type: 'password', requiredOnCreate: true, help: 'Leave blank when editing to keep the current password.' },
       { key: 'role', label: 'Role', type: 'select', options: ['STUDENT', 'TEACHER'], required: true },

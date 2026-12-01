@@ -10,6 +10,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
 @Entity
 @Table(name = "users")
 @Getter
@@ -23,7 +26,12 @@ public class User {
     private Long id;
 
     @NotBlank
-    private String fullName;
+    @Column(name = "first_name", nullable = false)
+    private String firstName;
+
+    @NotBlank
+    @Column(name = "last_name", nullable = false)
+    private String lastName;
 
     @Email
     @NotBlank
@@ -42,4 +50,11 @@ public class User {
 
     @Column(nullable = false)
     private int rewardPoints;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String getFullName() {
+        return Stream.of(firstName, lastName)
+                .filter(name -> name != null && !name.isBlank())
+                .collect(Collectors.joining(" "));
+    }
 }

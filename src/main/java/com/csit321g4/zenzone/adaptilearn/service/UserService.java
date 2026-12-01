@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class UserService {
@@ -21,20 +22,21 @@ public class UserService {
     }
 
     public User register(User user) {
-        if (userRepository.existsByEmail(user.getEmail())) {
+        String normalizedEmail = normalizeEmail(user.getEmail());
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered");
         }
+        user.setFirstName(user.getFirstName().trim());
+        user.setLastName(user.getLastName().trim());
+        user.setEmail(normalizedEmail);
         user.setPassword(passwordEncoder.encode(user.getPassword()));
+        user.setRewardPoints(0);
         return userRepository.save(user);
     }
 
-    public User login(String email, String rawPassword) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
-        if (!passwordEncoder.matches(rawPassword, user.getPassword())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
-        }
-        return user;
+    public User findByEmail(String email) {
+        return userRepository.findByEmailIgnoreCase(normalizeEmail(email))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 
     public List<User> findAll() {
@@ -48,18 +50,20 @@ public class UserService {
 
     public User update(Long id, User updated) {
         User existing = findById(id);
-        if (updated.getFullName() == null || updated.getFullName().isBlank()
+        if (updated.getFirstName() == null || updated.getFirstName().isBlank()
+                || updated.getLastName() == null || updated.getLastName().isBlank()
                 || updated.getEmail() == null || updated.getEmail().isBlank()
                 || updated.getRole() == null || updated.getRewardPoints() < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name, email, role, and non-negative reward points are required");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "First name, last name, email, role, and non-negative reward points are required");
         }
-        userRepository.findByEmail(updated.getEmail()).ifPresent(user -> {
+        userRepository.findByEmailIgnoreCase(normalizeEmail(updated.getEmail())).ifPresent(user -> {
             if (!user.getId().equals(id)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered");
             }
         });
-        existing.setFullName(updated.getFullName());
-        existing.setEmail(updated.getEmail());
+        existing.setFirstName(updated.getFirstName().trim());
+        existing.setLastName(updated.getLastName().trim());
+        existing.setEmail(normalizeEmail(updated.getEmail()));
         existing.setRole(updated.getRole());
         existing.setRewardPoints(updated.getRewardPoints());
         if (updated.getPassword() != null && !updated.getPassword().isBlank()) {
@@ -70,5 +74,9 @@ public class UserService {
 
     public void delete(Long id) {
         userRepository.delete(findById(id));
+    }
+
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 }

@@ -52,7 +52,7 @@ The schema is managed with Hibernate `ddl-auto=update`; use migrations before pr
 
 ## API resources
 
-Each resource supports list, get-by-ID, update, and delete routes. Create resources with `POST /api/{resource}`, except users, which are created with `POST /api/users/register` so passwords are hashed:
+Each resource supports list, get-by-ID, update, and delete routes. All `/api/**` routes require a signed-in session except registration, login, and CSRF-token retrieval. Create resources with `POST /api/{resource}`, except users, which are created with `POST /api/users/register` so passwords are hashed:
 
 - `users` (registration and login are also available at `/api/users/register` and `/api/users/login`)
 - `classrooms`
@@ -67,3 +67,15 @@ Each resource supports list, get-by-ID, update, and delete routes. Create resour
 Classrooms accept `studentIds` to enroll students. Lessons require `teacherId` and `classroomId`; quizzes require `lessonId`; adaptive rules require `quizId`; questions require `quizId`; progress requires `userId` and `lessonId`; attempts require `studentId`, `quizId`, difficulty, and an answers map; notifications require `userId`.
 
 Questions may be filtered with `quizId` and `difficulty`; lessons, quizzes, progress, attempts, and notifications support their corresponding owner/parent query parameters.
+
+## Authentication
+
+Students and teachers can self-register through `POST /api/users/register` with `firstName`, `lastName`, `email`, `password`, and `role` (`STUDENT` or `TEACHER`). Both names are required. Passwords must be 8-72 characters and are stored as BCrypt hashes. The API normalizes email addresses and initializes reward points to zero.
+
+Log in with `POST /api/users/login` using `email` and `password`. Successful login creates a server-side session and returns the signed-in user's public profile; the session identifier is an HttpOnly, SameSite=Lax cookie. `GET /api/auth/me` returns the current user's profile, and `POST /api/auth/logout` invalidates the session. The frontend keeps the session cookie automatically and sends the CSRF token from `GET /api/auth/csrf` on state-changing requests.
+
+For HTTPS deployments, set `SESSION_COOKIE_SECURE=true` so the session cookie is sent only over secure connections. Authentication is required for API access, but role-specific authorization and learning features are not implemented yet; both roles can access the existing authenticated workspace.
+
+To confirm the correct backend is running, `GET http://localhost:8080/api/auth/csrf` should return `200`, and `GET http://localhost:8080/api/auth/me` should return `401` while signed out. A `404` for either route usually means an older/different Spring Boot app is still serving port 8080. Stop that verified process and restart this repository's backend from its root using `.\mvnw.cmd spring-boot:run`. If registration cannot connect to MySQL, confirm the XAMPP MySQL service is running and that `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` match the configured local database; repository defaults are `localhost:3306/adaptilearn`, `root`, and a blank password.
+
+If startup reports `UnsupportedClassVersionError` (for example, class-file version 69 with a Java 17 runtime), VS Code's Java language server may have compiled `target/classes` using a newer JDK than Maven uses. Set the VS Code project's Java runtime to Java 17 to match `pom.xml`, run **Java: Clean Java Language Server Workspace**, then rebuild and restart the backend so stale class files are replaced.
