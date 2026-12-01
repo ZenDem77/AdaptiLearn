@@ -76,6 +76,8 @@ Student quiz endpoints:
 
 - `GET /api/learning/quizzes` returns the three premade quizzes, question pools without answer keys, and each student's current tier.
 - `POST /api/learning/attempts` scores a student's selected 10 questions and records the result. The authenticated student identity is used; clients cannot choose another student's ID.
+- `GET /api/learning/lesson-quizzes` returns quizzes linked to lessons, with question pools that omit answer keys.
+- `POST /api/learning/lesson-attempts` scores all questions at the selected difficulty and records the attempt's score and completion time for the authenticated student and linked lesson.
 
 Question, quiz, and generic attempt create/update/delete endpoints are teacher-only. Custom quizzes continue to use the lesson relationship; premade quizzes are available without teacher-created lessons.
 

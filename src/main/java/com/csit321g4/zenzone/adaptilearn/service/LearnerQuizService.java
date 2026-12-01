@@ -1,6 +1,8 @@
 package com.csit321g4.zenzone.adaptilearn.service;
 
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerQuestionResponse;
+import com.csit321g4.zenzone.adaptilearn.dto.LearnerLessonQuizAttemptResponse;
+import com.csit321g4.zenzone.adaptilearn.dto.LearnerLessonQuizResponse;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerQuizAttemptRequest;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerQuizAttemptResponse;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerQuizResponse;
@@ -10,9 +12,9 @@ import com.csit321g4.zenzone.adaptilearn.entity.Quiz;
 import com.csit321g4.zenzone.adaptilearn.entity.QuizAttempt;
 import com.csit321g4.zenzone.adaptilearn.entity.Role;
 import com.csit321g4.zenzone.adaptilearn.entity.User;
+import com.csit321g4.zenzone.adaptilearn.repository.QuestionRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.QuizAttemptRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.QuizRepository;
-import com.csit321g4.zenzone.adaptilearn.repository.QuestionRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -50,6 +52,15 @@ public class LearnerQuizService {
                 .filter(quiz -> quiz.getTopicKey() != null)
                 .sorted((first, second) -> first.getTitle().compareTo(second.getTitle()))
                 .map(quiz -> toResponse(quiz, currentDifficulty(student, quiz)))
+                .toList();
+    }
+
+    public List<LearnerLessonQuizResponse> findLessonQuizzes(String email) {
+        requireStudent(email);
+        return quizRepository.findAll().stream()
+                .filter(quiz -> quiz.getLesson() != null)
+                .sorted((first, second) -> first.getTitle().compareTo(second.getTitle()))
+                .map(this::toLessonQuizResponse)
                 .toList();
     }
 
@@ -99,7 +110,64 @@ public class LearnerQuizService {
         return new LearnerQuizAttemptResponse(correct, QUESTIONS_PER_ATTEMPT, percent, request.difficulty(), next);
     }
 
+    public LearnerLessonQuizAttemptResponse submitLessonQuiz(
+            String email,
+            LearnerQuizAttemptRequest request) {
+        User student = requireStudent(email);
+        Quiz quiz = quizRepository.findById(request.quizId())
+                .filter(candidate -> candidate.getLesson() != null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lesson quiz not found"));
+        List<Question> pool = questionRepository.findByQuizIdAndDifficulty(quiz.getId(), request.difficulty());
+        if (pool.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This lesson quiz has no questions at that difficulty");
+        }
+
+        Map<Long, Question> eligibleQuestions = pool.stream()
+                .collect(java.util.stream.Collectors.toMap(Question::getId, question -> question));
+        if (!eligibleQuestions.keySet().equals(request.answers().keySet())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Submit one answer for every question in this quiz level");
+        }
+
+        int correct = 0;
+        for (Map.Entry<Long, String> answer : request.answers().entrySet()) {
+            if (Objects.equals(eligibleQuestions.get(answer.getKey()).getCorrectAnswer(), answer.getValue())) {
+                correct++;
+            }
+        }
+
+        double percent = Math.round(correct * 10000.0 / pool.size()) / 100.0;
+        QuizAttempt attempt = new QuizAttempt();
+        attempt.setStudent(student);
+        attempt.setQuiz(quiz);
+        attempt.setDifficulty(request.difficulty());
+        attempt.setCorrectCount(correct);
+        attempt.setTotalQuestions(pool.size());
+        attempt.setScorePercent(percent);
+        attempt.setCompletionTimeSeconds(request.completionTimeSeconds());
+        attempt.setLearnerSubmission(true);
+        attemptRepository.save(attempt);
+
+        return new LearnerLessonQuizAttemptResponse(
+                correct,
+                pool.size(),
+                percent,
+                request.completionTimeSeconds());
+    }
+
     private LearnerQuizResponse toResponse(Quiz quiz, Difficulty current) {
+        return new LearnerQuizResponse(quiz.getId(), quiz.getTitle(), current, questionPools(quiz));
+    }
+
+    private LearnerLessonQuizResponse toLessonQuizResponse(Quiz quiz) {
+        return new LearnerLessonQuizResponse(
+                quiz.getId(),
+                quiz.getTitle(),
+                quiz.getLesson().getId(),
+                quiz.getLesson().getTitle(),
+                questionPools(quiz));
+    }
+
+    private Map<Difficulty, List<LearnerQuestionResponse>> questionPools(Quiz quiz) {
         Map<Difficulty, List<LearnerQuestionResponse>> pools = new EnumMap<>(Difficulty.class);
         for (Difficulty difficulty : Difficulty.values()) {
             List<LearnerQuestionResponse> questions = questionRepository
@@ -118,7 +186,7 @@ public class LearnerQuizService {
                     .toList();
             pools.put(difficulty, questions);
         }
-        return new LearnerQuizResponse(quiz.getId(), quiz.getTitle(), current, pools);
+        return pools;
     }
 
     private Difficulty currentDifficulty(User student, Quiz quiz) {
