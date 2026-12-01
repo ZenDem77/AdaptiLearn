@@ -13,6 +13,7 @@ import com.csit321g4.zenzone.adaptilearn.repository.LessonRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.ProgressRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.QuizAttemptRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.QuizRepository;
+import com.csit321g4.zenzone.adaptilearn.repository.RememberedAccountRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.UserRepository;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -64,6 +65,9 @@ class AuthorizationIntegrationTests {
     @Autowired
     private QuizAttemptRepository attemptRepository;
 
+    @Autowired
+    private RememberedAccountRepository rememberedAccountRepository;
+
     private final List<User> users = new ArrayList<>();
     private final List<Classroom> classrooms = new ArrayList<>();
     private final List<Lesson> lessons = new ArrayList<>();
@@ -73,6 +77,7 @@ class AuthorizationIntegrationTests {
 
     @AfterEach
     void cleanFixtures() {
+        rememberedAccountRepository.deleteAll();
         attemptRepository.deleteAll(attempts);
         progressRepository.deleteAll(progressRecords);
         quizRepository.deleteAll(quizzes);

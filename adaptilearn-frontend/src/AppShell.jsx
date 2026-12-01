@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import './App.css'
 import { request } from './api'
 import LessonQuizPanel from './LessonQuizPanel'
@@ -57,12 +58,19 @@ function AppShell() {
         user={currentUser}
         error={authError}
         onContinue={() => setShowWorkspace(true)}
+        onAccountChanged={(user) => {
+          setCurrentUser(user)
+          setAuthError('')
+        }}
         onLogout={logout}
       />
     )
   }
 
-  return <Workspace currentUser={currentUser} logoutError={authError} onLogout={logout} />
+  return <Workspace key={currentUser.id} currentUser={currentUser} logoutError={authError} onLogout={logout} onAccountChanged={(user) => {
+    setCurrentUser(user)
+    setAuthError('')
+  }} />
 }
 
 function AuthPage({ initialError, onAuthenticated }) {
@@ -76,6 +84,35 @@ function AuthPage({ initialError, onAuthenticated }) {
   const [error, setError] = useState(initialError)
   const [fieldErrors, setFieldErrors] = useState({})
   const [saving, setSaving] = useState(false)
+  const [rememberedAccounts, setRememberedAccounts] = useState([])
+  const [rememberedAccountsLoading, setRememberedAccountsLoading] = useState(true)
+  const [rememberedAccountsError, setRememberedAccountsError] = useState('')
+  const [rememberedAccountsLoadFailed, setRememberedAccountsLoadFailed] = useState(false)
+  const [rememberedAccountsReloadKey, setRememberedAccountsReloadKey] = useState(0)
+  const [rememberedLoginId, setRememberedLoginId] = useState(null)
+  const [forgettingAccountId, setForgettingAccountId] = useState(null)
+  const [showPasswordLogin, setShowPasswordLogin] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    request('/auth/remembered-accounts')
+      .then((accounts) => {
+        if (cancelled) return
+        setRememberedAccounts(accounts)
+        setShowPasswordLogin(accounts.length === 0)
+      })
+      .catch((loadError) => {
+        if (cancelled) return
+        setRememberedAccountsError(loadError.status === 401
+          ? 'The server rejected the saved-account request. Restart the AdaptiLearn backend, then retry, or use another account.'
+          : loadError.message)
+        setRememberedAccountsLoadFailed(true)
+      })
+      .finally(() => {
+        if (!cancelled) setRememberedAccountsLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [rememberedAccountsReloadKey])
 
   const changeField = (key, setter) => (event) => {
     setter(event.target.value)
@@ -121,6 +158,46 @@ function AuthPage({ initialError, onAuthenticated }) {
     }
   }
 
+  const signInRememberedAccount = async (account) => {
+    setRememberedLoginId(account.id)
+    setRememberedAccountsError('')
+    try {
+      const user = await request('/auth/remembered-login', {
+        method: 'POST',
+        body: JSON.stringify({ userId: account.id }),
+      })
+      onAuthenticated(user)
+    } catch (loginError) {
+      setRememberedAccountsError(loginError.message)
+      if (loginError.status === 404) {
+        try {
+          const accounts = await request('/auth/remembered-accounts')
+          setRememberedAccounts(accounts)
+          if (accounts.length === 0) setShowPasswordLogin(true)
+        } catch (loadError) {
+          setRememberedAccountsError(loadError.message)
+        }
+      }
+    } finally {
+      setRememberedLoginId(null)
+    }
+  }
+
+  const forgetRememberedAccount = async (account) => {
+    setForgettingAccountId(account.id)
+    setRememberedAccountsError('')
+    try {
+      await request(`/auth/remembered-accounts/${account.id}`, { method: 'DELETE' })
+      const remainingAccounts = rememberedAccounts.filter(({ id }) => id !== account.id)
+      setRememberedAccounts(remainingAccounts)
+      if (remainingAccounts.length === 0) setShowPasswordLogin(true)
+    } catch (forgetError) {
+      setRememberedAccountsError(forgetError.message)
+    } finally {
+      setForgettingAccountId(null)
+    }
+  }
+
   const isRegistering = mode === 'register'
   return (
     <main className="auth-page">
@@ -129,103 +206,197 @@ function AuthPage({ initialError, onAuthenticated }) {
           <span className="brand-mark" aria-hidden="true"><img src="/adaptilearn-logo.svg" alt="" /></span>
           <span>AdaptiLearn</span>
         </div>
-        <p className="eyebrow">{isRegistering ? 'CREATE YOUR ACCOUNT' : 'WELCOME BACK'}</p>
-        <h1 id="auth-title">{isRegistering ? 'Start learning together.' : 'Sign in to continue.'}</h1>
-        <p className="auth-description">Use your AdaptiLearn account to access your learning workspace.</p>
-        {error && <div className="alert alert-error" role="alert">{error}</div>}
-        <form className="auth-form" onSubmit={submit}>
-          {isRegistering && (
-            <>
-              <label htmlFor="auth-first-name">First name</label>
-              <input
-                id="auth-first-name"
-                autoComplete="given-name"
-                required
-                maxLength={100}
-                value={firstName}
-                aria-invalid={Boolean(fieldErrors.firstName)}
-                aria-describedby={fieldErrors.firstName ? 'auth-first-name-error' : undefined}
-                onChange={changeField('firstName', setFirstName)}
-              />
-              {fieldErrors.firstName && <small id="auth-first-name-error" className="field-error" role="alert">{fieldErrors.firstName}</small>}
-              <label htmlFor="auth-last-name">Last name</label>
-              <input
-                id="auth-last-name"
-                autoComplete="family-name"
-                required
-                maxLength={100}
-                value={lastName}
-                aria-invalid={Boolean(fieldErrors.lastName)}
-                aria-describedby={fieldErrors.lastName ? 'auth-last-name-error' : undefined}
-                onChange={changeField('lastName', setLastName)}
-              />
-              {fieldErrors.lastName && <small id="auth-last-name-error" className="field-error" role="alert">{fieldErrors.lastName}</small>}
-            </>
-          )}
-          <label htmlFor="auth-email">Email</label>
-          <input
-            id="auth-email"
-            type="email"
-            autoComplete="email"
-            required
-            maxLength={254}
-            value={email}
-            aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
-            onChange={changeField('email', setEmail)}
-          />
-          {fieldErrors.email && <small id="auth-email-error" className="field-error" role="alert">{fieldErrors.email}</small>}
-          <label htmlFor="auth-password">Password</label>
-          <input
-            id="auth-password"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete={isRegistering ? 'new-password' : 'current-password'}
-            required
-            minLength={isRegistering ? 8 : undefined}
-            maxLength={isRegistering ? 72 : undefined}
-            value={password}
-            aria-invalid={Boolean(fieldErrors.password)}
-            aria-describedby={fieldErrors.password ? 'auth-password-error' : undefined}
-            onChange={changeField('password', setPassword)}
-          />
-          {fieldErrors.password && <small id="auth-password-error" className="field-error" role="alert">{fieldErrors.password}</small>}
-          <label className="show-password-toggle">
-            <input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} />
-            Show password
-          </label>
-          {isRegistering && (
-            <>
-              <label htmlFor="auth-role">Account type</label>
-              <select
-                id="auth-role"
-                value={role}
-                aria-invalid={Boolean(fieldErrors.role)}
-                aria-describedby={fieldErrors.role ? 'auth-role-error' : undefined}
-                onChange={changeField('role', setRole)}
+        {rememberedAccountsLoading ? (
+          <>
+            <p className="eyebrow">WELCOME BACK</p>
+            <h1 id="auth-title">Checking saved accounts.</h1>
+            <p className="auth-description">Looking for accounts remembered on this browser.</p>
+            <p className="remembered-account-loading" role="status">Loading accounts...</p>
+          </>
+        ) : rememberedAccountsLoadFailed && !showPasswordLogin ? (
+          <>
+            <p className="eyebrow">WELCOME BACK</p>
+            <h1 id="auth-title">Choose an account.</h1>
+            <p className="auth-description">Saved accounts could not be loaded from this browser.</p>
+            {rememberedAccountsError && <div className="alert alert-error" role="alert">{rememberedAccountsError}</div>}
+            <button
+              type="button"
+              className="button button-primary auth-submit"
+              onClick={() => {
+                setRememberedAccountsLoading(true)
+                setRememberedAccountsError('')
+                setRememberedAccountsLoadFailed(false)
+                setRememberedAccountsReloadKey((current) => current + 1)
+              }}
+            >
+              Try again
+            </button>
+            <p className="auth-switch">
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  setRememberedAccountsError('')
+                  setShowPasswordLogin(true)
+                }}
               >
-                <option value="STUDENT">Student</option>
-                <option value="TEACHER">Teacher</option>
-              </select>
-              {fieldErrors.role && <small id="auth-role-error" className="field-error" role="alert">{fieldErrors.role}</small>}
-            </>
-          )}
-          <button type="submit" className="button button-primary auth-submit" disabled={saving}>
-            {saving ? 'Please wait...' : isRegistering ? 'Create account' : 'Log in'}
-          </button>
-        </form>
-        <p className="auth-switch">
-          {isRegistering ? 'Already have an account?' : 'New to AdaptiLearn?'}
-          {' '}
-          <button className="text-button" type="button" onClick={() => { setMode(isRegistering ? 'login' : 'register'); setError(''); setFieldErrors({}) }}>
-            {isRegistering ? 'Log in' : 'Create an account'}
-          </button>
-        </p>
+                Use another account
+              </button>
+            </p>
+          </>
+        ) : rememberedAccounts.length > 0 && !showPasswordLogin ? (
+          <>
+            <p className="eyebrow">WELCOME BACK</p>
+            <h1 id="auth-title">Choose an account.</h1>
+            <p className="auth-description">Select a saved account to continue without entering its password.</p>
+            {error && <div className="alert alert-error" role="alert">{error}</div>}
+            {rememberedAccountsError && <div className="alert alert-error" role="alert">{rememberedAccountsError}</div>}
+            <div className="remembered-account-list">
+              {rememberedAccounts.map((account) => (
+                <div className="remembered-account-row" key={account.id}>
+                  <button
+                    type="button"
+                    className="remembered-account-choice"
+                    disabled={rememberedLoginId !== null || forgettingAccountId !== null}
+                    onClick={() => signInRememberedAccount(account)}
+                  >
+                    <strong>{account.fullName}</strong>
+                    <small>{account.email}</small>
+                    {rememberedLoginId === account.id && <small role="status">Signing in...</small>}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button remembered-account-forget"
+                    disabled={rememberedLoginId !== null || forgettingAccountId !== null}
+                    onClick={() => forgetRememberedAccount(account)}
+                  >
+                    {forgettingAccountId === account.id ? 'Forgetting...' : 'Forget'}
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="remembered-account-notice">
+              Saved accounts stay available on this browser for up to 30 days. Anyone with access to this browser may sign in. Use Forget to remove an account.
+            </p>
+            <p className="auth-switch">
+              <button type="button" className="text-button" onClick={() => setShowPasswordLogin(true)}>
+                Use another account
+              </button>
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="eyebrow">{isRegistering ? 'CREATE YOUR ACCOUNT' : 'WELCOME BACK'}</p>
+            <h1 id="auth-title">{isRegistering ? 'Start learning together.' : 'Sign in to continue.'}</h1>
+            <p className="auth-description">Use your AdaptiLearn account to access your learning workspace.</p>
+            {error && <div className="alert alert-error" role="alert">{error}</div>}
+            {rememberedAccountsError && <div className="alert alert-error" role="alert">{rememberedAccountsError}</div>}
+            <form className="auth-form" onSubmit={submit}>
+              {isRegistering && (
+                <>
+                  <label htmlFor="auth-first-name">First name</label>
+                  <input
+                    id="auth-first-name"
+                    autoComplete="given-name"
+                    required
+                    maxLength={100}
+                    value={firstName}
+                    aria-invalid={Boolean(fieldErrors.firstName)}
+                    aria-describedby={fieldErrors.firstName ? 'auth-first-name-error' : undefined}
+                    onChange={changeField('firstName', setFirstName)}
+                  />
+                  {fieldErrors.firstName && <small id="auth-first-name-error" className="field-error" role="alert">{fieldErrors.firstName}</small>}
+                  <label htmlFor="auth-last-name">Last name</label>
+                  <input
+                    id="auth-last-name"
+                    autoComplete="family-name"
+                    required
+                    maxLength={100}
+                    value={lastName}
+                    aria-invalid={Boolean(fieldErrors.lastName)}
+                    aria-describedby={fieldErrors.lastName ? 'auth-last-name-error' : undefined}
+                    onChange={changeField('lastName', setLastName)}
+                  />
+                  {fieldErrors.lastName && <small id="auth-last-name-error" className="field-error" role="alert">{fieldErrors.lastName}</small>}
+                </>
+              )}
+              <label htmlFor="auth-email">Email</label>
+              <input
+                id="auth-email"
+                type="email"
+                autoComplete="email"
+                required
+                maxLength={254}
+                value={email}
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
+                onChange={changeField('email', setEmail)}
+              />
+              {fieldErrors.email && <small id="auth-email-error" className="field-error" role="alert">{fieldErrors.email}</small>}
+              <label htmlFor="auth-password">Password</label>
+              <input
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={isRegistering ? 'new-password' : 'current-password'}
+                required
+                minLength={isRegistering ? 8 : undefined}
+                maxLength={isRegistering ? 72 : undefined}
+                value={password}
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? 'auth-password-error' : undefined}
+                onChange={changeField('password', setPassword)}
+              />
+              {fieldErrors.password && <small id="auth-password-error" className="field-error" role="alert">{fieldErrors.password}</small>}
+              <label className="show-password-toggle">
+                <input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} />
+                Show password
+              </label>
+              {isRegistering && (
+                <>
+                  <label htmlFor="auth-role">Account type</label>
+                  <select
+                    id="auth-role"
+                    value={role}
+                    aria-invalid={Boolean(fieldErrors.role)}
+                    aria-describedby={fieldErrors.role ? 'auth-role-error' : undefined}
+                    onChange={changeField('role', setRole)}
+                  >
+                    <option value="STUDENT">Student</option>
+                    <option value="TEACHER">Teacher</option>
+                  </select>
+                  {fieldErrors.role && <small id="auth-role-error" className="field-error" role="alert">{fieldErrors.role}</small>}
+                </>
+              )}
+              <button type="submit" className="button button-primary auth-submit" disabled={saving}>
+                {saving ? 'Please wait...' : isRegistering ? 'Create account' : 'Log in'}
+              </button>
+            </form>
+            <p className="auth-switch">
+              {isRegistering ? 'Already have an account?' : 'New to AdaptiLearn?'}
+              {' '}
+              <button className="text-button" type="button" onClick={() => { setMode(isRegistering ? 'login' : 'register'); setError(''); setFieldErrors({}) }}>
+                {isRegistering ? 'Log in' : 'Create an account'}
+              </button>
+            </p>
+            {rememberedAccounts.length > 0 && (
+              <p className="auth-switch">
+                <button type="button" className="text-button" onClick={() => {
+                  setMode('login')
+                  setShowPasswordLogin(false)
+                  setError('')
+                }}>
+                  Choose a saved account
+                </button>
+              </p>
+            )}
+          </>
+        )}
       </section>
     </main>
   )
 }
 
-function AuthenticatedLanding({ user, error, onContinue, onLogout }) {
+function AuthenticatedLanding({ user, error, onContinue, onLogout, onAccountChanged }) {
   const roleLabel = user.role === 'TEACHER' ? 'Teacher' : 'Student'
   return (
     <main className="auth-page">
@@ -240,10 +411,244 @@ function AuthenticatedLanding({ user, error, onContinue, onLogout }) {
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <div className="auth-actions">
           <button className="button button-primary" onClick={onContinue}>Continue to workspace</button>
-          <button className="button button-quiet" onClick={onLogout}>Log out</button>
+          <AccountMenu currentUser={user} onAccountChanged={onAccountChanged} onLogout={onLogout} />
         </div>
       </section>
     </main>
+  )
+}
+
+function AccountMenu({ currentUser, onAccountChanged, onLogout }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [accountDialogOpen, setAccountDialogOpen] = useState(false)
+  const [addAccountOpen, setAddAccountOpen] = useState(false)
+  const [accounts, setAccounts] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [switchingEmail, setSwitchingEmail] = useState('')
+  const [error, setError] = useState('')
+  const menuRef = useRef(null)
+
+  useEffect(() => {
+    if (!menuOpen) return undefined
+
+    const closeOnOutsideClick = (event) => {
+      if (!menuRef.current?.contains(event.target)) setMenuOpen(false)
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [menuOpen])
+
+  const loadAccounts = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      setAccounts(await request('/auth/accounts'))
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const openAccountDialog = () => {
+    setMenuOpen(false)
+    setAccountDialogOpen(true)
+    loadAccounts()
+  }
+
+  const switchAccount = async (account) => {
+    if (account.id === currentUser.id) {
+      setAccountDialogOpen(false)
+      return
+    }
+    setSwitchingEmail(account.email)
+    setError('')
+    try {
+      const user = await request('/auth/switch', {
+        method: 'POST',
+        body: JSON.stringify({ email: account.email }),
+      })
+      setAccountDialogOpen(false)
+      onAccountChanged(user)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSwitchingEmail('')
+    }
+  }
+
+  const beginAddAccount = () => {
+    setAccountDialogOpen(false)
+    setMenuOpen(false)
+    setAddAccountOpen(true)
+  }
+
+  return (
+    <>
+      <div className="account-menu" ref={menuRef}>
+        <button
+          type="button"
+          className="account-menu-trigger"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          <span className="account-menu-current">{currentUser.fullName}<small>{currentUser.email}</small></span>
+          <span aria-hidden="true">{menuOpen ? '▴' : '▾'}</span>
+        </button>
+        {menuOpen && (
+          <div className="account-menu-dropdown" role="menu">
+            <button type="button" role="menuitem" onClick={openAccountDialog}>Switch account</button>
+            <button type="button" role="menuitem" onClick={beginAddAccount}>Add account</button>
+            <button type="button" role="menuitem" onClick={() => {
+              setMenuOpen(false)
+              onLogout()
+            }}>Log out</button>
+          </div>
+        )}
+      </div>
+
+      {accountDialogOpen && createPortal(
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setAccountDialogOpen(false)
+        }}>
+          <section className="form-dialog account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-dialog-title">
+            <header className="dialog-heading">
+              <div>
+                <p className="eyebrow">SIGNED-IN ACCOUNTS</p>
+                <h2 id="account-dialog-title">Switch account</h2>
+              </div>
+              <button type="button" className="close-button" aria-label="Close" onClick={() => setAccountDialogOpen(false)}>×</button>
+            </header>
+            <div className="account-dialog-body">
+              <p>Choose an account that has signed in during this session.</p>
+              <div className="account-add-row">
+                <span>Have another account?</span>
+                <button type="button" className="button button-quiet" onClick={beginAddAccount}>Add account</button>
+              </div>
+              {error && <div className="alert alert-error" role="alert">{error}</div>}
+              {loading ? (
+                <p className="account-loading" role="status">Loading accounts...</p>
+              ) : (
+                <div className="account-choice-list">
+                  {accounts.map((account) => (
+                    <button
+                      type="button"
+                      className="account-choice"
+                      key={account.id}
+                      disabled={switchingEmail !== ''}
+                      onClick={() => switchAccount(account)}
+                    >
+                      <span>{account.fullName}</span>
+                      <small>{account.email}</small>
+                      {switchingEmail === account.email && <small role="status">Switching...</small>}
+                      {account.id === currentUser.id && <small>Currently active</small>}
+                    </button>
+                  ))}
+                  {!accounts.length && !error && <p className="account-loading">No other accounts are available yet.</p>}
+                </div>
+              )}
+            </div>
+            <div className="dialog-actions">
+              <button type="button" className="button button-quiet" onClick={() => setAccountDialogOpen(false)}>Cancel</button>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
+
+      {addAccountOpen && createPortal(
+        <AddAccountDialog
+          onCancel={() => setAddAccountOpen(false)}
+          onAuthenticated={(user) => {
+            setAddAccountOpen(false)
+            onAccountChanged(user)
+          }}
+        />,
+        document.body,
+      )}
+    </>
+  )
+}
+
+function AddAccountDialog({ onCancel, onAuthenticated }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    try {
+      const user = await request('/users/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim(), password }),
+      })
+      onAuthenticated(user)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !saving) onCancel()
+    }}>
+      <section className="auth-card add-account-card" role="dialog" aria-modal="true" aria-labelledby="add-account-title">
+        <button type="button" className="close-button account-login-close" aria-label="Cancel adding account" disabled={saving} onClick={onCancel}>×</button>
+        <div className="auth-brand">
+          <span className="brand-mark" aria-hidden="true"><img src="/adaptilearn-logo.svg" alt="" /></span>
+          <span>AdaptiLearn</span>
+        </div>
+        <p className="eyebrow">ADD TO THIS SESSION</p>
+        <h1 id="add-account-title">Sign in to another account.</h1>
+        <p className="auth-description">Sign in once to add an account. You can then switch between signed-in accounts without logging in again.</p>
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
+        <form className="auth-form" onSubmit={submit}>
+          <label htmlFor="add-account-email">Email</label>
+          <input
+            id="add-account-email"
+            type="email"
+            autoComplete="email"
+            required
+            maxLength={254}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          <label htmlFor="add-account-password">Password</label>
+          <input
+            id="add-account-password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          <label className="show-password-toggle">
+            <input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} />
+            Show password
+          </label>
+          <button type="submit" className="button button-primary auth-submit" disabled={saving}>
+            {saving ? 'Please wait...' : 'Log in'}
+          </button>
+        </form>
+        <p className="auth-switch">
+          <button type="button" className="text-button" disabled={saving} onClick={onCancel}>Cancel</button>
+        </p>
+      </section>
+    </div>
   )
 }
 
@@ -268,7 +673,7 @@ const quizDifficultyLabels = {
   HARD: 'Challenge',
 }
 
-function Workspace({ currentUser, logoutError, onLogout }) {
+function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
   const [records, setRecords] = useState({})
   const [activeKey, setActiveKey] = useState('dashboard')
   const [search, setSearch] = useState('')
@@ -609,9 +1014,8 @@ function Workspace({ currentUser, logoutError, onLogout }) {
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> {activeResource?.label ?? (activeKey === 'teacher-performance' ? 'Class performance' : activeKey === 'lesson-quizzes' ? 'Lesson quizzes' : activeKey === 'practice' ? 'Practice math' : currentUser.role === 'STUDENT' ? 'My progress' : 'Overview')}</div>
           <div className="workspace-account">
-            <span className="workspace-user">{currentUser.fullName}<small>{currentUser.role === 'TEACHER' ? 'Teacher' : 'Student'}</small></span>
             <span className="connection-indicator"><i aria-hidden="true" />Signed in</span>
-            <button type="button" className="text-button" onClick={onLogout}>Log out</button>
+            <AccountMenu currentUser={currentUser} onAccountChanged={onAccountChanged} onLogout={onLogout} />
           </div>
         </header>
 
