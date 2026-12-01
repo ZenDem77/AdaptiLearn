@@ -10,4 +10,6 @@ public interface ProgressRepository extends JpaRepository<Progress, Long> {
     List<Progress> findByUserId(Long userId);
 
     List<Progress> findByLessonId(Long lessonId);
+
+    List<Progress> findByLessonIdIn(List<Long> lessonIds);
 }

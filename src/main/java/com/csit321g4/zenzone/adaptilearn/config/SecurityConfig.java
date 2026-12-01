@@ -73,6 +73,7 @@ public class SecurityConfig {
             .securityContext(context -> context.securityContextRepository(securityContextRepository))
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers("/api/users/register", "/api/users/login", "/api/auth/csrf").permitAll()
+                    .requestMatchers("/api/teacher/**").hasRole("TEACHER")
                     .requestMatchers(HttpMethod.POST, "/api/questions/**", "/api/quizzes/**", "/api/attempts/**").hasRole("TEACHER")
                     .requestMatchers(HttpMethod.PUT, "/api/questions/**", "/api/quizzes/**", "/api/attempts/**").hasRole("TEACHER")
                     .requestMatchers(HttpMethod.DELETE, "/api/questions/**", "/api/quizzes/**", "/api/attempts/**").hasRole("TEACHER")
