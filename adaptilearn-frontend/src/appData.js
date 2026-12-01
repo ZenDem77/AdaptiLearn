@@ -106,12 +106,16 @@ export const resources = [
     columns: [
       { key: 'text', label: 'Question' },
       { key: 'quiz.title', label: 'Quiz' },
+      { key: 'skillTag', label: 'Skill' },
+      { key: 'gradeBand', label: 'Grade band' },
       { key: 'difficulty', label: 'Difficulty' },
     ],
     fields: [
       { key: 'text', label: 'Question', type: 'textarea', rows: 3, required: true },
       { key: 'options', label: 'Answer options', type: 'options', help: 'Enter one option per line.' },
       { key: 'correctAnswer', label: 'Correct answer', type: 'answer-option', required: true },
+      { key: 'skillTag', label: 'Skill tag' },
+      { key: 'gradeBand', label: 'Grade band', help: 'For example, Grades 6-8.' },
       { key: 'difficulty', label: 'Difficulty', type: 'select', options: ['EASY', 'MEDIUM', 'HARD'], required: true },
       { key: 'quizId', label: 'Quiz', type: 'relation', source: 'quizzes', required: true },
     ],

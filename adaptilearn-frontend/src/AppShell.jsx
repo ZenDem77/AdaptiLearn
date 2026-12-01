@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './App.css'
 import { request } from './api'
+import PracticePanel from './PracticePanel'
 import {
   EMPTY_RECORDS,
   displayValue,
@@ -437,9 +438,16 @@ function Workspace({ currentUser, logoutError, onLogout }) {
         activeKey={activeKey}
         records={records}
         loading={loading}
+        showPractice={currentUser.role === 'STUDENT'}
         onOverviewClick={() => {
           setActiveKey('dashboard')
           setSearch('')
+        }}
+        onPracticeClick={() => {
+          setActiveKey('practice')
+          setSearch('')
+          setError('')
+          setNotice('')
         }}
         onResourceClick={(key) => {
           setActiveKey(key)
@@ -475,12 +483,15 @@ function Workspace({ currentUser, logoutError, onLogout }) {
               setSearch('')
               setError('')
               setNotice('')
-            }} />
+            }} showPractice={currentUser.role === 'STUDENT'} onPractice={() => setActiveKey('practice')} />
+          ) : activeKey === 'practice' && currentUser.role === 'STUDENT' ? (
+            <PracticePanel />
           ) : activeResource ? (
             <ResourcePanel
               resource={activeResource}
               rows={visibleRows}
               loading={loading}
+              canManage={currentUser.role === 'TEACHER' || !['quizzes', 'questions', 'attempts'].includes(activeKey)}
               search={search}
               onSearchChange={setSearch}
               onAdd={() => openForm()}
@@ -547,7 +558,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
   )
 }
 
-function Sidebar({ activeKey, records, loading, onOverviewClick, onResourceClick }) {
+function Sidebar({ activeKey, records, loading, showPractice, onOverviewClick, onPracticeClick, onResourceClick }) {
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <button className="brand" onClick={onOverviewClick}>
@@ -558,6 +569,11 @@ function Sidebar({ activeKey, records, loading, onOverviewClick, onResourceClick
       <button className={`nav-item ${activeKey === 'dashboard' ? 'active' : ''}`} onClick={onOverviewClick}>
         <span className="nav-icon" aria-hidden="true">D</span> Overview
       </button>
+      {showPractice && (
+        <button className={`nav-item ${activeKey === 'practice' ? 'active' : ''}`} onClick={onPracticeClick}>
+          <span className="nav-icon" aria-hidden="true">M</span> Practice math
+        </button>
+      )}
       <div className="nav-label nav-label-spaced">LEARNING DATA</div>
       {resources.map((resource, index) => (
         <button
@@ -580,7 +596,7 @@ function Sidebar({ activeKey, records, loading, onOverviewClick, onResourceClick
   )
 }
 
-function Dashboard({ records, loading, onSelect }) {
+function Dashboard({ records, loading, onSelect, showPractice, onPractice }) {
   const total = resources.reduce((sum, resource) => sum + (records[resource.key]?.length ?? 0), 0)
   return (
     <>
@@ -589,6 +605,7 @@ function Dashboard({ records, loading, onSelect }) {
           <p className="eyebrow">YOUR LEARNING WORKSPACE</p>
           <h1>Good learning starts here.</h1>
           <p>Keep lessons, quizzes, and learner progress organized in one simple space.</p>
+          {showPractice && <button className="button button-primary" onClick={onPractice}>Practice math</button>}
         </div>
         <div className="welcome-art" aria-hidden="true"><span>Learn</span><i /><b /></div>
       </section>
@@ -612,7 +629,7 @@ function Dashboard({ records, loading, onSelect }) {
   )
 }
 
-function ResourcePanel({ resource, rows, loading, search, onSearchChange, onAdd, onEdit, onDelete, totalRows }) {
+function ResourcePanel({ resource, rows, loading, canManage, search, onSearchChange, onAdd, onEdit, onDelete, totalRows }) {
   return (
     <>
       <section className="page-heading">
@@ -621,9 +638,11 @@ function ResourcePanel({ resource, rows, loading, search, onSearchChange, onAdd,
           <h1>{resource.label}</h1>
           <p className="page-description">{resource.description}</p>
         </div>
-        <button className="button button-primary" onClick={onAdd}>
-          <span aria-hidden="true">+</span> Add {resource.singular}
-        </button>
+        {canManage && (
+          <button className="button button-primary" onClick={onAdd}>
+            <span aria-hidden="true">+</span> Add {resource.singular}
+          </button>
+        )}
       </section>
 
       <section className="panel data-panel" aria-label={`${resource.label} list`} aria-busy={loading}>
@@ -643,7 +662,7 @@ function ResourcePanel({ resource, rows, loading, search, onSearchChange, onAdd,
               <thead>
                 <tr>
                   {resource.columns.map((column) => <th key={column.key}>{column.label}</th>)}
-                  <th className="actions-heading">Actions</th>
+                  {canManage && <th className="actions-heading">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -654,7 +673,7 @@ function ResourcePanel({ resource, rows, loading, search, onSearchChange, onAdd,
                         <span className={`skeleton skeleton-cell${columnIndex === 0 ? ' skeleton-cell-primary' : ''}`} />
                       </td>
                     ))}
-                    <td className="row-actions"><span className="skeleton skeleton-cell skeleton-cell-actions" /></td>
+                    {canManage && <td className="row-actions"><span className="skeleton skeleton-cell skeleton-cell-actions" /></td>}
                   </tr>
                 ))}
               </tbody>
@@ -665,7 +684,7 @@ function ResourcePanel({ resource, rows, loading, search, onSearchChange, onAdd,
             <span className="empty-icon" aria-hidden="true">{search ? 'S' : '+'}</span>
             <h3>{search ? 'No matching records' : `No ${resource.label.toLowerCase()} yet`}</h3>
             <p>{search ? 'Try another search term.' : `Add your first ${resource.singular.toLowerCase()} to get started.`}</p>
-            {!search && <button className="button button-secondary" onClick={onAdd}>Add {resource.singular}</button>}
+            {!search && canManage && <button className="button button-secondary" onClick={onAdd}>Add {resource.singular}</button>}
           </div>
         ) : (
           <div className="table-scroll">
@@ -673,7 +692,7 @@ function ResourcePanel({ resource, rows, loading, search, onSearchChange, onAdd,
               <thead>
                 <tr>
                   {resource.columns.map((column) => <th key={column.key}>{column.label}</th>)}
-                  <th className="actions-heading">Actions</th>
+                  {canManage && <th className="actions-heading">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -684,10 +703,12 @@ function ResourcePanel({ resource, rows, loading, search, onSearchChange, onAdd,
                         {index === 0 ? <strong>{displayValue(valueAtPath(row, column.key), column)}</strong> : displayValue(valueAtPath(row, column.key), column)}
                       </td>
                     ))}
-                    <td className="row-actions">
-                      <button className="text-button" onClick={() => onEdit(row)} aria-label={`Edit ${resource.title(row)}`}>Edit</button>
-                      <button className="text-button danger-text" onClick={() => onDelete(row)} aria-label={`Delete ${resource.title(row)}`}>Delete</button>
-                    </td>
+                    {canManage && (
+                      <td className="row-actions">
+                        <button className="text-button" onClick={() => onEdit(row)} aria-label={`Edit ${resource.title(row)}`}>Edit</button>
+                        <button className="text-button danger-text" onClick={() => onDelete(row)} aria-label={`Delete ${resource.title(row)}`}>Delete</button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
