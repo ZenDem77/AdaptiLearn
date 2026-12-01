@@ -1,7 +1,8 @@
 package com.csit321g4.zenzone.adaptilearn.service;
 
-import com.csit321g4.zenzone.adaptilearn.dto.ProgressRequest;
 import com.csit321g4.zenzone.adaptilearn.entity.Progress;
+import com.csit321g4.zenzone.adaptilearn.entity.Role;
+import com.csit321g4.zenzone.adaptilearn.entity.User;
 import com.csit321g4.zenzone.adaptilearn.repository.ProgressRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,47 +15,37 @@ public class ProgressService {
 
     private final ProgressRepository progressRepository;
     private final UserService userService;
-    private final LessonService lessonService;
 
-    public ProgressService(ProgressRepository progressRepository, UserService userService, LessonService lessonService) {
+    public ProgressService(ProgressRepository progressRepository, UserService userService) {
         this.progressRepository = progressRepository;
         this.userService = userService;
-        this.lessonService = lessonService;
     }
 
-    public Progress create(ProgressRequest request) {
-        return progressRepository.save(apply(new Progress(), request));
-    }
-
-    public List<Progress> findAll(Long userId, Long lessonId) {
-        if (userId != null) {
-            return progressRepository.findByUserId(userId);
+    public List<Progress> findAll(String email, Long userId, Long lessonId) {
+        User user = requireStudent(email);
+        if (userId != null && !userId.equals(user.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Students can only view their own progress");
         }
-        if (lessonId != null) {
-            return progressRepository.findByLessonId(lessonId);
-        }
-        return progressRepository.findAll();
+        return progressRepository.findByUserId(user.getId()).stream()
+                .filter(progress -> lessonId == null || progress.getLesson().getId().equals(lessonId))
+                .toList();
     }
 
-    public Progress findById(Long id) {
-        return progressRepository.findById(id)
+    public Progress findById(Long id, String email) {
+        User user = requireStudent(email);
+        Progress progress = progressRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Progress not found"));
-    }
-
-    public Progress update(Long id, ProgressRequest request) {
-        return progressRepository.save(apply(findById(id), request));
-    }
-
-    public void delete(Long id) {
-        progressRepository.delete(findById(id));
-    }
-
-    private Progress apply(Progress progress, ProgressRequest request) {
-        progress.setUser(userService.findById(request.userId()));
-        progress.setLesson(lessonService.findById(request.lessonId()));
-        progress.setStatus(request.status());
-        progress.setSkillLevel(request.skillLevel());
-        progress.setCompletionTime(request.completionTime());
+        if (!progress.getUser().getId().equals(user.getId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Progress not found");
+        }
         return progress;
+    }
+
+    private User requireStudent(String email) {
+        User student = userService.findByEmail(email);
+        if (student.getRole() != Role.STUDENT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only students can view personal progress");
+        }
+        return student;
     }
 }

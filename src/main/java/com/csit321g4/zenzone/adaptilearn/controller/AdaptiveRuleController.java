@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/adaptive-rules")
@@ -29,28 +30,31 @@ public class AdaptiveRuleController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public AdaptiveRule create(@Valid @RequestBody AdaptiveRuleRequest request) {
-        return adaptiveRuleService.create(request);
+    public AdaptiveRule create(@Valid @RequestBody AdaptiveRuleRequest request, Principal principal) {
+        return adaptiveRuleService.create(request, principal.getName());
     }
 
     @GetMapping
-    public List<AdaptiveRule> findAll() {
-        return adaptiveRuleService.findAll();
+    public List<AdaptiveRule> findAll(Principal principal) {
+        return adaptiveRuleService.findAll(principal.getName());
     }
 
     @GetMapping("/{id}")
-    public AdaptiveRule findById(@PathVariable Long id) {
-        return adaptiveRuleService.findById(id);
+    public AdaptiveRule findById(@PathVariable Long id, Principal principal) {
+        return adaptiveRuleService.findById(id, principal.getName());
     }
 
     @PutMapping("/{id}")
-    public AdaptiveRule update(@PathVariable Long id, @Valid @RequestBody AdaptiveRuleRequest request) {
-        return adaptiveRuleService.update(id, request);
+    public AdaptiveRule update(
+            @PathVariable Long id,
+            @Valid @RequestBody AdaptiveRuleRequest request,
+            Principal principal) {
+        return adaptiveRuleService.update(id, request, principal.getName());
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
-        adaptiveRuleService.delete(id);
+    public void delete(@PathVariable Long id, Principal principal) {
+        adaptiveRuleService.delete(id, principal.getName());
     }
 }

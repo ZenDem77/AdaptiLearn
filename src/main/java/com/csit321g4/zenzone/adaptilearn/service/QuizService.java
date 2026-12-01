@@ -29,19 +29,22 @@ public class QuizService {
     private final QuestionRepository questionRepository;
     private final QuizAttemptRepository attemptRepository;
     private final LessonService lessonService;
+    private final ResourceAuthorizationService authorizationService;
 
     public QuizService(QuizRepository quizRepository,
                        QuestionRepository questionRepository,
                        QuizAttemptRepository attemptRepository,
-                       LessonService lessonService) {
+                       LessonService lessonService,
+                       ResourceAuthorizationService authorizationService) {
         this.quizRepository = quizRepository;
         this.questionRepository = questionRepository;
         this.attemptRepository = attemptRepository;
         this.lessonService = lessonService;
+        this.authorizationService = authorizationService;
     }
 
     @Transactional
-    public Quiz createWithQuestions(QuizCreationRequest request) {
+    public Quiz createWithQuestions(QuizCreationRequest request, String email) {
         List<Question> questions = new ArrayList<>();
         for (QuizQuestionRequest questionRequest : request.questions()) {
             validateQuestionChoices(questionRequest.options(), questionRequest.correctAnswer());
@@ -59,7 +62,7 @@ public class QuizService {
 
         Quiz quiz = new Quiz();
         quiz.setTitle(request.title());
-        quiz.setLesson(lessonService.findById(request.lessonId()));
+        quiz.setLesson(lessonService.findById(request.lessonId(), email));
         quiz.setPublished(false);
         quiz = quizRepository.save(quiz);
 
@@ -78,6 +81,36 @@ public class QuizService {
         return quizRepository.findByLessonId(lessonId);
     }
 
+    public List<Quiz> findAllVisibleTo(String email, Long lessonId) {
+        List<Quiz> quizzes = lessonId == null ? findAll() : findByLesson(lessonId);
+        return quizzes.stream().filter(quiz -> authorizationService.canReadQuiz(email, quiz)).toList();
+    }
+
+    public Quiz findByIdVisibleTo(Long id, String email) {
+        Quiz quiz = findById(id);
+        if (!authorizationService.canReadQuiz(email, quiz)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found");
+        }
+        return quiz;
+    }
+
+    public boolean canRead(String email, Quiz quiz) {
+        return authorizationService.canReadQuiz(email, quiz);
+    }
+
+    public boolean isTeacher(String email) {
+        return authorizationService.isTeacher(email);
+    }
+
+    public void requireTeacherOwnsQuiz(String email, Quiz quiz) {
+        authorizationService.requireTeacherOwnsQuiz(email, quiz);
+    }
+
+    public boolean canManageQuiz(String email, Quiz quiz) {
+        return authorizationService.canReadQuiz(email, quiz)
+                && authorizationService.isTeacher(email);
+    }
+
     public void assertCanEdit(Quiz quiz) {
         if (quiz.getTopicKey() != null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Premade quizzes cannot be edited");
@@ -94,16 +127,23 @@ public class QuizService {
         validateDifficultyLevels(questionRepository.findByQuizId(quizId));
     }
 
-    public Quiz publish(Long id) {
+    public void assertCanEdit(Quiz quiz, String email) {
+        authorizationService.requireTeacherOwnsQuiz(email, quiz);
+        assertCanEdit(quiz);
+    }
+
+    public Quiz publish(Long id, String email) {
         Quiz quiz = findById(id);
+        authorizationService.requireTeacherOwnsQuiz(email, quiz);
         assertTeacherManaged(quiz);
         validateDifficultyLevels(questionRepository.findByQuizId(id));
         quiz.setPublished(true);
         return quizRepository.save(quiz);
     }
 
-    public Quiz unpublish(Long id) {
+    public Quiz unpublish(Long id, String email) {
         Quiz quiz = findById(id);
+        authorizationService.requireTeacherOwnsQuiz(email, quiz);
         assertTeacherManaged(quiz);
         if (attemptRepository.existsByQuizIdAndLearnerSubmissionTrue(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This quiz cannot be unpublished after a student attempt");
@@ -117,17 +157,18 @@ public class QuizService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found"));
     }
 
-    public Quiz update(Long id, QuizRequest request) {
+    public Quiz update(Long id, QuizRequest request, String email) {
         Quiz quiz = findById(id);
-        assertCanEdit(quiz);
+        assertCanEdit(quiz, email);
         validateDifficultyLevels(questionRepository.findByQuizId(id));
-        apply(quiz, request);
+        apply(quiz, request, email);
         return quizRepository.save(quiz);
     }
 
     @Transactional
-    public void delete(Long id) {
+    public void delete(Long id, String email) {
         Quiz quiz = findById(id);
+        authorizationService.requireTeacherOwnsQuiz(email, quiz);
         assertTeacherManaged(quiz);
         if (attemptRepository.existsByQuizIdAndLearnerSubmissionTrue(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This quiz cannot be deleted after a student attempt");
@@ -143,9 +184,9 @@ public class QuizService {
         }
     }
 
-    private void apply(Quiz quiz, QuizEditRequest request) {
-        Lesson lesson = lessonService.findById(request.lessonId());
-        assertCanEdit(quiz);
+    private void apply(Quiz quiz, QuizEditRequest request, String email) {
+        Lesson lesson = lessonService.findById(request.lessonId(), email);
+        assertCanEdit(quiz, email);
 
         List<Question> existingQuestions = questionRepository.findByQuizId(quiz.getId());
         java.util.Map<Long, Question> remainingQuestions = existingQuestions.stream()
@@ -177,14 +218,15 @@ public class QuizService {
     }
 
     @Transactional
-    public Quiz updateWithQuestions(Long id, QuizEditRequest request) {
+    public Quiz updateWithQuestions(Long id, QuizEditRequest request, String email) {
         Quiz quiz = findById(id);
-        apply(quiz, request);
+        assertCanEdit(quiz, email);
+        apply(quiz, request, email);
         return quiz;
     }
 
-    private void apply(Quiz quiz, QuizRequest request) {
-        Lesson lesson = lessonService.findById(request.lessonId());
+    private void apply(Quiz quiz, QuizRequest request, String email) {
+        Lesson lesson = lessonService.findById(request.lessonId(), email);
         quiz.setTitle(request.title());
         quiz.setLesson(lesson);
     }

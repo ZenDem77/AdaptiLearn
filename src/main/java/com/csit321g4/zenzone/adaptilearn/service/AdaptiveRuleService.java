@@ -20,29 +20,35 @@ public class AdaptiveRuleService {
         this.quizService = quizService;
     }
 
-    public AdaptiveRule create(AdaptiveRuleRequest request) {
-        return adaptiveRuleRepository.save(apply(new AdaptiveRule(), request));
+    public AdaptiveRule create(AdaptiveRuleRequest request, String email) {
+        return adaptiveRuleRepository.save(apply(new AdaptiveRule(), request, email));
     }
 
-    public List<AdaptiveRule> findAll() {
-        return adaptiveRuleRepository.findAll();
+    public List<AdaptiveRule> findAll(String email) {
+        return adaptiveRuleRepository.findAll().stream()
+                .filter(rule -> quizService.canManageQuiz(email, rule.getQuiz()))
+                .toList();
     }
 
-    public AdaptiveRule findById(Long id) {
-        return adaptiveRuleRepository.findById(id)
+    public AdaptiveRule findById(Long id, String email) {
+        AdaptiveRule rule = adaptiveRuleRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Adaptive rule not found"));
+        quizService.requireTeacherOwnsQuiz(email, rule.getQuiz());
+        return rule;
     }
 
-    public AdaptiveRule update(Long id, AdaptiveRuleRequest request) {
-        return adaptiveRuleRepository.save(apply(findById(id), request));
+    public AdaptiveRule update(Long id, AdaptiveRuleRequest request, String email) {
+        return adaptiveRuleRepository.save(apply(findById(id, email), request, email));
     }
 
-    public void delete(Long id) {
-        adaptiveRuleRepository.delete(findById(id));
+    public void delete(Long id, String email) {
+        adaptiveRuleRepository.delete(findById(id, email));
     }
 
-    private AdaptiveRule apply(AdaptiveRule adaptiveRule, AdaptiveRuleRequest request) {
-        adaptiveRule.setQuiz(quizService.findById(request.quizId()));
+    private AdaptiveRule apply(AdaptiveRule adaptiveRule, AdaptiveRuleRequest request, String email) {
+        var quiz = quizService.findById(request.quizId());
+        quizService.requireTeacherOwnsQuiz(email, quiz);
+        adaptiveRule.setQuiz(quiz);
         adaptiveRule.setMinSkillLevel(request.minSkillLevel());
         adaptiveRule.setThresholdScore(request.thresholdScore());
         return adaptiveRule;

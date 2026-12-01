@@ -35,12 +35,16 @@ public class UserController {
 
     @GetMapping
     public List<User> findAll() {
-        return userService.findAll();
+        return userService.findStudents();
     }
 
     @GetMapping("/{id}")
     public User findById(@PathVariable Long id) {
-        return userService.findById(id);
+        User user = userService.findById(id);
+        if (user.getRole() != com.csit321g4.zenzone.adaptilearn.entity.Role.STUDENT) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found");
+        }
+        return user;
     }
 
     @PutMapping("/{id}")

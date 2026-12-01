@@ -1,13 +1,15 @@
 package com.csit321g4.zenzone.adaptilearn.controller;
 
-import com.csit321g4.zenzone.adaptilearn.dto.QuizAttemptRequest;
 import com.csit321g4.zenzone.adaptilearn.entity.QuizAttempt;
 import com.csit321g4.zenzone.adaptilearn.service.QuizAttemptService;
-import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/attempts")
@@ -19,37 +21,16 @@ public class QuizAttemptController {
         this.attemptService = attemptService;
     }
 
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public QuizAttempt submit(@Valid @RequestBody QuizAttemptRequest request) {
-        return attemptService.submit(request);
-    }
-
     @GetMapping
-    public List<QuizAttempt> findAll(@RequestParam(required = false) Long studentId,
+    public List<QuizAttempt> findAll(Principal principal,
+                                     @RequestParam(required = false) Long studentId,
                                      @RequestParam(required = false) Long quizId) {
-        if (studentId != null) {
-            return attemptService.findByStudent(studentId);
-        }
-        if (quizId != null) {
-            return attemptService.findByQuiz(quizId);
-        }
-        return attemptService.findAll();
+        return attemptService.findAll(principal.getName(), studentId, quizId);
     }
 
     @GetMapping("/{id}")
-    public QuizAttempt findById(@PathVariable Long id) {
-        return attemptService.findById(id);
+    public QuizAttempt findById(@PathVariable Long id, Principal principal) {
+        return attemptService.findById(id, principal.getName());
     }
 
-    @PutMapping("/{id}")
-    public QuizAttempt update(@PathVariable Long id, @Valid @RequestBody QuizAttemptRequest request) {
-        return attemptService.update(id, request);
-    }
-
-    @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
-        attemptService.delete(id);
-    }
 }

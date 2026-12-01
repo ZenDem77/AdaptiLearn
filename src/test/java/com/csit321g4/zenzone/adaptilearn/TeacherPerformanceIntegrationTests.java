@@ -117,6 +117,7 @@ class TeacherPerformanceIntegrationTests {
         fixtureClassroom.setName("Year 7 Mathematics");
         fixtureClassroom.setSubject("Mathematics");
         fixtureClassroom.setJoinCode("report-test-class");
+        fixtureClassroom.setOwner(teacher);
         fixtureClassroom.setStudents(List.of(strugglingStudent, onTrackStudent, inactiveStudent));
         fixtureClassroom = classroomRepository.save(fixtureClassroom);
 
@@ -135,6 +136,7 @@ class TeacherPerformanceIntegrationTests {
         secondFixtureClassroom.setName("Year 8 Mathematics");
         secondFixtureClassroom.setSubject("Mathematics");
         secondFixtureClassroom.setJoinCode("report-test-class-2");
+        secondFixtureClassroom.setOwner(teacher);
         secondFixtureClassroom.setStudents(List.of(strugglingStudent));
         secondFixtureClassroom = classroomRepository.save(secondFixtureClassroom);
 

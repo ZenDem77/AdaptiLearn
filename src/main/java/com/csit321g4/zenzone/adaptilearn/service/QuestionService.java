@@ -24,9 +24,9 @@ public class QuestionService {
     }
 
     @Transactional
-    public Question create(QuestionRequest request) {
+    public Question create(QuestionRequest request, String email) {
         Question question = new Question();
-        apply(question, request);
+        apply(question, request, email);
         Question saved = questionRepository.save(question);
         quizService.validateDifficultyLevels(saved.getQuiz().getId());
         return saved;
@@ -46,17 +46,25 @@ public class QuestionService {
                 : questionRepository.findByQuizIdAndDifficulty(quizId, difficulty);
     }
 
+    public boolean canRead(String email, com.csit321g4.zenzone.adaptilearn.entity.Quiz quiz) {
+        return quizService.canRead(email, quiz);
+    }
+
+    public boolean isTeacher(String email) {
+        return quizService.isTeacher(email);
+    }
+
     public Question findById(Long id) {
         return questionRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found"));
     }
 
     @Transactional
-    public Question update(Long id, QuestionRequest request) {
+    public Question update(Long id, QuestionRequest request, String email) {
         Question question = findById(id);
         Long originalQuizId = question.getQuiz().getId();
-        quizService.assertCanEdit(question.getQuiz());
-        apply(question, request);
+        quizService.assertCanEdit(question.getQuiz(), email);
+        apply(question, request, email);
         Question saved = questionRepository.save(question);
         quizService.validateDifficultyLevels(originalQuizId);
         if (!originalQuizId.equals(saved.getQuiz().getId())) {
@@ -66,17 +74,17 @@ public class QuestionService {
     }
 
     @Transactional
-    public void delete(Long id) {
+    public void delete(Long id, String email) {
         Question question = findById(id);
-        quizService.assertCanEdit(question.getQuiz());
+        quizService.assertCanEdit(question.getQuiz(), email);
         Long quizId = question.getQuiz().getId();
         questionRepository.delete(question);
         quizService.validateDifficultyLevels(quizId);
     }
 
-    private void apply(Question question, QuestionRequest request) {
+    private void apply(Question question, QuestionRequest request, String email) {
         var quiz = quizService.findById(request.quizId());
-        quizService.assertCanEdit(quiz);
+        quizService.assertCanEdit(quiz, email);
         if (!request.options().contains(request.correctAnswer())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Correct answer must be one of the options");
         }
