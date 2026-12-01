@@ -246,6 +246,27 @@ function AuthenticatedLanding({ user, error, onContinue, onLogout }) {
   )
 }
 
+function newQuizQuestionDraft() {
+  return {
+    text: '',
+    optionsText: '',
+    correctAnswer: '',
+    difficulty: 'MEDIUM',
+    skillTag: '',
+    gradeBand: '',
+  }
+}
+
+function questionOptions(optionsText) {
+  return optionsText.split('\n').map((option) => option.trim()).filter(Boolean)
+}
+
+const quizDifficultyLabels = {
+  EASY: 'Foundation',
+  MEDIUM: 'Growing',
+  HARD: 'Challenge',
+}
+
 function Workspace({ currentUser, logoutError, onLogout }) {
   const [records, setRecords] = useState({})
   const [activeKey, setActiveKey] = useState('dashboard')
@@ -259,6 +280,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
   const [connectionPageError, setConnectionPageError] = useState('')
   const [notice, setNotice] = useState('')
   const [questions, setQuestions] = useState([])
+  const [quizQuestionDrafts, setQuizQuestionDrafts] = useState([])
 
   const reportError = useCallback((requestError, showConnectionPage = false) => {
     if (requestError.name === 'BackendConnectionError') {
@@ -334,6 +356,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
   const openForm = async (row = null) => {
     setError('')
     setNotice('')
+    setQuizQuestionDrafts(activeKey === 'quizzes' && !row ? [newQuizQuestionDraft()] : [])
     const values = Object.fromEntries(activeResource.fields.map((field) => {
       let value = row ? row[field.key] : initialFormValue(field)
       if (field.key === 'teacherId' && row) value = row.teacher?.id
@@ -350,6 +373,23 @@ function Workspace({ currentUser, logoutError, onLogout }) {
       return [field.key, value ?? initialFormValue(field)]
     }))
     setForm(values)
+    if (activeKey === 'quizzes' && row) {
+      try {
+        const existingQuestions = await request(`/questions?quizId=${encodeURIComponent(row.id)}`)
+        setQuizQuestionDrafts(existingQuestions.length ? existingQuestions.map((question) => ({
+          id: question.id,
+          text: question.text,
+          optionsText: question.options.join('\n'),
+          correctAnswer: question.correctAnswer,
+          difficulty: question.difficulty,
+          skillTag: question.skillTag ?? '',
+          gradeBand: question.gradeBand ?? '',
+        })) : [newQuizQuestionDraft()])
+      } catch (loadError) {
+        reportError(loadError)
+        return
+      }
+    }
     if (activeKey === 'attempts') {
       try {
         setQuestions(await request('/questions'))
@@ -365,10 +405,42 @@ function Workspace({ currentUser, logoutError, onLogout }) {
 
   const saveRecord = async (event) => {
     event.preventDefault()
-    setSaving(true)
     setError('')
+    let quizQuestions
+    if (activeKey === 'quizzes') {
+      quizQuestions = quizQuestionDrafts.map((question) => {
+        const values = {
+          text: question.text.trim(),
+          options: questionOptions(question.optionsText),
+          correctAnswer: question.correctAnswer,
+          difficulty: question.difficulty,
+          skillTag: question.skillTag.trim(),
+          gradeBand: question.gradeBand.trim(),
+        }
+        return question.id == null ? values : { id: question.id, ...values }
+      })
+      const invalidIndex = quizQuestions.findIndex((question) =>
+        !question.text ||
+        question.options.length < 2 ||
+        new Set(question.options).size !== question.options.length ||
+        !question.options.includes(question.correctAnswer),
+      )
+      if (invalidIndex !== -1) {
+        setError(`Question ${invalidIndex + 1} needs a question, at least two unique choices, and a correct choice selected from those choices.`)
+        return
+      }
+      const missingDifficulties = Object.entries(quizDifficultyLabels)
+        .filter(([difficulty]) => !quizQuestions.some((question) => question.difficulty === difficulty))
+        .map(([, label]) => label)
+      if (missingDifficulties.length > 0) {
+        setError(`Add at least one question to each difficulty level. Missing: ${missingDifficulties.join(', ')}.`)
+        return
+      }
+    }
+    setSaving(true)
     try {
       const payload = { ...form }
+      if (quizQuestions) payload.questions = quizQuestions
       if (Array.isArray(payload.options)) payload.options = payload.options.join('\n')
       if (typeof payload.options === 'string') {
         payload.options = payload.options.split('\n').map((option) => option.trim()).filter(Boolean)
@@ -381,7 +453,13 @@ function Workspace({ currentUser, logoutError, onLogout }) {
         if (field.type === 'number') payload[field.key] = Number(payload[field.key])
       }
       if (activeKey === 'users' && !payload.password) delete payload.password
-      const url = modal.mode === 'edit' ? `${activeResource.endpoint}/${modal.row.id}` : activeResource.createEndpoint ?? activeResource.endpoint
+      const url = activeKey === 'quizzes'
+        ? modal.mode === 'edit'
+          ? `${activeResource.endpoint}/${modal.row.id}/content`
+          : `${activeResource.endpoint}/with-questions`
+        : modal.mode === 'edit'
+          ? `${activeResource.endpoint}/${modal.row.id}`
+          : activeResource.createEndpoint ?? activeResource.endpoint
       await request(url, {
         method: modal.mode === 'edit' ? 'PUT' : 'POST',
         body: JSON.stringify(payload),
@@ -408,6 +486,55 @@ function Workspace({ currentUser, logoutError, onLogout }) {
       reportError(deleteError)
     }
   }
+
+  const toggleQuizPublication = async (quiz) => {
+    setError('')
+    setNotice('')
+    try {
+      const action = quiz.published ? 'unpublish' : 'publish'
+      await request(`/quizzes/${quiz.id}/${action}`, { method: 'POST' })
+      setNotice(`Quiz ${quiz.published ? 'unpublished' : 'published'}.`)
+      await refreshRecords()
+    } catch (actionError) {
+      reportError(actionError)
+    }
+  }
+
+  const hasStudentAttempt = (quizId) =>
+    (records.attempts ?? []).some((attempt) =>
+      attempt.quiz?.id === quizId && attempt.learnerSubmission === true,
+    )
+
+  const canEditRow = (resource, row) => {
+    if (resource.key === 'quizzes') {
+      return !row.topicKey && !row.published && !hasStudentAttempt(row.id)
+    }
+    if (resource.key === 'questions') {
+      return row.quiz && !row.quiz.topicKey && !row.quiz.published && !hasStudentAttempt(row.quiz.id)
+    }
+    return true
+  }
+
+  const canDeleteRow = (resource, row) => {
+    if (resource.key === 'quizzes') {
+      return !row.topicKey && !hasStudentAttempt(row.id)
+    }
+    if (resource.key === 'questions') {
+      const sameLevelQuestions = (records.questions ?? []).filter((question) =>
+        question.quiz?.id === row.quiz?.id && question.difficulty === row.difficulty,
+      )
+      return row.quiz &&
+        !row.quiz.topicKey &&
+        !row.quiz.published &&
+        !hasStudentAttempt(row.quiz.id) &&
+        sameLevelQuestions.length > 1
+    }
+    return true
+  }
+
+  const missingQuizDifficulties = Object.entries(quizDifficultyLabels)
+    .filter(([difficulty]) => !quizQuestionDrafts.some((question) => question.difficulty === difficulty))
+    .map(([, label]) => label)
 
   const changeFormValue = (key, value) => {
     setForm((current) => ({ ...current, [key]: value }))
@@ -533,6 +660,10 @@ function Workspace({ currentUser, logoutError, onLogout }) {
               onAdd={() => openForm()}
               onEdit={(row) => openForm(row)}
               onDelete={deleteRecord}
+              onTogglePublish={toggleQuizPublication}
+              canEditRow={(row) => canEditRow(activeResource, row)}
+              canDeleteRow={(row) => canDeleteRow(activeResource, row)}
+              hasStudentAttempt={hasStudentAttempt}
               totalRows={rows.length}
             />
           ) : null}
@@ -563,7 +694,121 @@ function Workspace({ currentUser, logoutError, onLogout }) {
                     onAnswerChange={(questionId, answer) => setForm((current) => ({ ...current, answers: { ...current.answers, [questionId]: answer } }))}
                   />
                 ))}
+                {activeKey === 'quizzes' && (
+                  <section className="quiz-question-builder" aria-labelledby="quiz-question-builder-title">
+                    <div className="quiz-question-builder-heading">
+                      <div>
+                        <h3 id="quiz-question-builder-title">Questions</h3>
+                        <p>Include at least one question at Foundation, Growing, and Challenge.</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="button button-quiet"
+                        onClick={() => setQuizQuestionDrafts((current) => [...current, newQuizQuestionDraft()])}
+                      >
+                        Add question
+                      </button>
+                    </div>
+                    {quizQuestionDrafts.map((question, index) => {
+                      const options = questionOptions(question.optionsText)
+                      const updateQuestion = (key, value) => {
+                        setQuizQuestionDrafts((current) => current.map((item, itemIndex) => {
+                          if (itemIndex !== index) return item
+                          const updated = { ...item, [key]: value }
+                          if (key === 'optionsText' && !questionOptions(value).includes(item.correctAnswer)) {
+                            updated.correctAnswer = ''
+                          }
+                          return updated
+                        }))
+                      }
+                      return (
+                        <fieldset className="quiz-question-draft" key={index}>
+                          <legend>Question {index + 1}</legend>
+                          {quizQuestionDrafts.length > 1 && (
+                            <button
+                              type="button"
+                              className="text-button quiz-question-remove"
+                              onClick={() => setQuizQuestionDrafts((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                            >
+                              Remove
+                            </button>
+                          )}
+                          <div className="form-field">
+                            <label htmlFor={`quiz-question-${index}`}>Question <span className="required-mark">*</span></label>
+                            <textarea
+                              id={`quiz-question-${index}`}
+                              value={question.text}
+                              rows={2}
+                              required
+                              onChange={(event) => updateQuestion('text', event.target.value)}
+                            />
+                          </div>
+                          <div className="form-field">
+                            <label htmlFor={`quiz-options-${index}`}>Answer choices <span className="required-mark">*</span></label>
+                            <small>Enter one choice per line; add at least two.</small>
+                            <textarea
+                              id={`quiz-options-${index}`}
+                              value={question.optionsText}
+                              rows={4}
+                              required
+                              placeholder={'Choice one\nChoice two\nChoice three'}
+                              onChange={(event) => updateQuestion('optionsText', event.target.value)}
+                            />
+                          </div>
+                          <div className="form-field">
+                            <label htmlFor={`quiz-correct-answer-${index}`}>Correct choice <span className="required-mark">*</span></label>
+                            <select
+                              id={`quiz-correct-answer-${index}`}
+                              value={question.correctAnswer}
+                              required
+                              onChange={(event) => updateQuestion('correctAnswer', event.target.value)}
+                            >
+                              <option value="">Select the correct choice</option>
+                              {options.map((option, optionIndex) => <option key={`${option}-${optionIndex}`} value={option}>{option}</option>)}
+                            </select>
+                          </div>
+                          <div className="form-field">
+                            <label htmlFor={`quiz-difficulty-${index}`}>Difficulty <span className="required-mark">*</span></label>
+                            <select
+                              id={`quiz-difficulty-${index}`}
+                              value={question.difficulty}
+                              required
+                              onChange={(event) => updateQuestion('difficulty', event.target.value)}
+                            >
+                              <option value="EASY">Foundation</option>
+                              <option value="MEDIUM">Growing</option>
+                              <option value="HARD">Challenge</option>
+                            </select>
+                          </div>
+                          <div className="form-field">
+                            <label htmlFor={`quiz-skill-tag-${index}`}>Skill tag</label>
+                            <input
+                              id={`quiz-skill-tag-${index}`}
+                              value={question.skillTag}
+                              onChange={(event) => updateQuestion('skillTag', event.target.value)}
+                            />
+                          </div>
+                          <div className="form-field">
+                            <label htmlFor={`quiz-grade-band-${index}`}>Grade band</label>
+                            <input
+                              id={`quiz-grade-band-${index}`}
+                              value={question.gradeBand}
+                              placeholder="For example, Grades 6-8"
+                              onChange={(event) => updateQuestion('gradeBand', event.target.value)}
+                            />
+                          </div>
+                        </fieldset>
+                      )
+                    })}
+                  </section>
+                )}
               </div>
+              {activeKey === 'quizzes' && missingQuizDifficulties.length > 0 && (
+                <div className="quiz-difficulty-warning" role="status">
+                  Add at least one question for each difficulty before creating this quiz.
+                  Missing: {missingQuizDifficulties.join(', ')}.
+                </div>
+              )}
               <div className="dialog-actions">
                 <button type="button" className="button button-quiet" onClick={closeForm} disabled={saving}>Cancel</button>
                 <button type="submit" className="button button-primary" disabled={saving}>{saving ? 'Saving...' : modal.mode === 'edit' ? 'Save changes' : 'Create record'}</button>
@@ -798,7 +1043,22 @@ function Dashboard({ records, loading, onSelect, showPractice, onPractice }) {
   )
 }
 
-function ResourcePanel({ resource, rows, loading, canManage, search, onSearchChange, onAdd, onEdit, onDelete, totalRows }) {
+function ResourcePanel({
+  resource,
+  rows,
+  loading,
+  canManage,
+  search,
+  onSearchChange,
+  onAdd,
+  onEdit,
+  onDelete,
+  onTogglePublish,
+  canEditRow,
+  canDeleteRow,
+  hasStudentAttempt,
+  totalRows,
+}) {
   return (
     <>
       <section className="page-heading">
@@ -874,8 +1134,34 @@ function ResourcePanel({ resource, rows, loading, canManage, search, onSearchCha
                     ))}
                     {canManage && (
                       <td className="row-actions">
-                        <button className="text-button" onClick={() => onEdit(row)} aria-label={`Edit ${resource.title(row)}`}>Edit</button>
-                        <button className="text-button danger-text" onClick={() => onDelete(row)} aria-label={`Delete ${resource.title(row)}`}>Delete</button>
+                        {resource.key === 'quizzes' &&
+                          !row.topicKey &&
+                          !(row.published && hasStudentAttempt(row.id)) && (
+                          <button
+                            className="text-button"
+                            onClick={() => onTogglePublish(row)}
+                            aria-label={`${row.published ? 'Unpublish' : 'Publish'} ${resource.title(row)}`}
+                          >
+                            {row.published ? 'Unpublish' : 'Publish'}
+                          </button>
+                        )}
+                        {canEditRow(row) && (
+                          <button className="text-button" onClick={() => onEdit(row)} aria-label={`Edit ${resource.title(row)}`}>Edit</button>
+                        )}
+                        {canDeleteRow(row) && (
+                          <button className="text-button danger-text" onClick={() => onDelete(row)} aria-label={`Delete ${resource.title(row)}`}>Delete</button>
+                        )}
+                        {resource.key === 'quizzes' && Boolean(row.topicKey) && <span className="row-action-note">Premade</span>}
+                        {resource.key === 'quizzes' && !row.topicKey && hasStudentAttempt(row.id) && <span className="row-action-note">Locked after attempt</span>}
+                        {resource.key === 'questions' && !canEditRow(row) && (
+                          <span className="row-action-note">
+                            {row.quiz?.topicKey
+                              ? 'Premade'
+                              : hasStudentAttempt(row.quiz?.id)
+                                ? 'Locked after attempt'
+                                : 'Unpublish quiz to edit'}
+                          </span>
+                        )}
                       </td>
                     )}
                   </tr>

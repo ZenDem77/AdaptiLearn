@@ -10,6 +10,7 @@ import com.csit321g4.zenzone.adaptilearn.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.security.Principal;
 import java.util.ArrayList;
@@ -45,15 +46,20 @@ public class QuestionController {
             questions = difficulty == null ? questionService.findAll() : questionService.findByDifficulty(difficulty);
         }
         if (userService.findByEmail(principal.getName()).getRole() == Role.TEACHER) return questions;
-        return questions.stream().map(QuestionController::toStudentResponse).toList();
+        return questions.stream()
+                .filter(question -> Boolean.TRUE.equals(question.getQuiz().getPublished()))
+                .map(QuestionController::toStudentResponse)
+                .toList();
     }
 
     @GetMapping("/{id}")
     public Object findById(Principal principal, @PathVariable Long id) {
         Question question = questionService.findById(id);
-        return userService.findByEmail(principal.getName()).getRole() == Role.TEACHER
-                ? question
-                : toStudentResponse(question);
+        if (userService.findByEmail(principal.getName()).getRole() == Role.TEACHER) return question;
+        if (!Boolean.TRUE.equals(question.getQuiz().getPublished())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found");
+        }
+        return toStudentResponse(question);
     }
 
     @PutMapping("/{id}")

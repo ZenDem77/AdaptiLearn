@@ -6,6 +6,7 @@ import com.csit321g4.zenzone.adaptilearn.entity.Question;
 import com.csit321g4.zenzone.adaptilearn.repository.QuestionRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
@@ -22,10 +23,13 @@ public class QuestionService {
         this.quizService = quizService;
     }
 
+    @Transactional
     public Question create(QuestionRequest request) {
         Question question = new Question();
         apply(question, request);
-        return questionRepository.save(question);
+        Question saved = questionRepository.save(question);
+        quizService.validateDifficultyLevels(saved.getQuiz().getId());
+        return saved;
     }
 
     public List<Question> findAll() {
@@ -47,17 +51,32 @@ public class QuestionService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found"));
     }
 
+    @Transactional
     public Question update(Long id, QuestionRequest request) {
         Question question = findById(id);
+        Long originalQuizId = question.getQuiz().getId();
+        quizService.assertCanEdit(question.getQuiz());
         apply(question, request);
-        return questionRepository.save(question);
+        Question saved = questionRepository.save(question);
+        quizService.validateDifficultyLevels(originalQuizId);
+        if (!originalQuizId.equals(saved.getQuiz().getId())) {
+            quizService.validateDifficultyLevels(saved.getQuiz().getId());
+        }
+        return saved;
     }
 
+    @Transactional
     public void delete(Long id) {
-        questionRepository.delete(findById(id));
+        Question question = findById(id);
+        quizService.assertCanEdit(question.getQuiz());
+        Long quizId = question.getQuiz().getId();
+        questionRepository.delete(question);
+        quizService.validateDifficultyLevels(quizId);
     }
 
     private void apply(Question question, QuestionRequest request) {
+        var quiz = quizService.findById(request.quizId());
+        quizService.assertCanEdit(quiz);
         if (!request.options().contains(request.correctAnswer())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Correct answer must be one of the options");
         }
@@ -67,6 +86,6 @@ public class QuestionService {
         question.setDifficulty(request.difficulty());
         question.setSkillTag(request.skillTag());
         question.setGradeBand(request.gradeBand());
-        question.setQuiz(quizService.findById(request.quizId()));
+        question.setQuiz(quiz);
     }
 }

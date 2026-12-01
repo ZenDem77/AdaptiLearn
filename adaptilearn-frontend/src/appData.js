@@ -66,11 +66,12 @@ export const resources = [
     key: 'quizzes',
     label: 'Quizzes',
     singular: 'Quiz',
-    description: 'Connect quizzes to lessons.',
+    description: 'Create lesson quizzes, edit unpublished drafts, and publish them when they are ready.',
     endpoint: '/quizzes',
     columns: [
       { key: 'title', label: 'Quiz' },
       { key: 'lesson.title', label: 'Lesson' },
+      { key: 'published', label: 'Status' },
       { key: 'createdAt', label: 'Created' },
     ],
     fields: [
@@ -91,7 +92,7 @@ export const resources = [
       { key: 'thresholdScore', label: 'Score threshold (%)' },
     ],
     fields: [
-      { key: 'quizId', label: 'Quiz', type: 'relation', source: 'quizzes', required: true },
+      { key: 'quizId', label: 'Quiz', type: 'relation', source: 'quizzes', filter: (quiz) => !quiz.topicKey && !quiz.published, required: true },
       { key: 'minSkillLevel', label: 'Minimum skill level (%)', type: 'number', min: 0, max: 100, required: true },
       { key: 'thresholdScore', label: 'Score threshold (%)', type: 'number', min: 0, max: 100, required: true },
     ],
@@ -205,6 +206,7 @@ export function valueAtPath(object, path) {
 export function displayValue(value, column) {
   if (value == null || value === '') return '-'
   if (column.key === 'isRead') return value ? 'Yes' : 'No'
+  if (column.key === 'published') return value ? 'Published' : 'Draft'
   if (column.key === 'scorePercent' || column.key === 'skillLevel') return `${value}%`
   if (column.key.endsWith('At')) return new Date(value).toLocaleString()
   return String(value)
