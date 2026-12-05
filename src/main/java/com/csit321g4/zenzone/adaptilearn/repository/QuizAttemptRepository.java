@@ -14,6 +14,8 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
 
     List<QuizAttempt> findByQuizId(Long quizId);
 
+    boolean existsByQuizIdAndLearnerSubmissionTrue(Long quizId);
+
     @Query("""
             select attempt from QuizAttempt attempt
             where attempt.quiz.lesson.id in :lessonIds

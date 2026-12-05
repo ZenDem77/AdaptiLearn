@@ -32,7 +32,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -162,6 +164,273 @@ class LearnerQuizIntegrationTests {
     }
 
     @Test
+    void teachersCanCreateLessonQuizWithQuestionsAndAnswerChoices() throws Exception {
+        MockHttpSession session = registerAndLogin("quiz-builder@example.com", "TEACHER");
+        teacherFixture = userRepository.findByEmailIgnoreCase("quiz-builder@example.com").orElseThrow();
+
+        classroomFixture = new Classroom();
+        classroomFixture.setName("Quiz builder classroom");
+        classroomFixture.setSubject("Math");
+        classroomFixture.setJoinCode("quiz-builder-test");
+        classroomFixture = classroomRepository.save(classroomFixture);
+
+        lessonFixture = new Lesson();
+        lessonFixture.setTitle("Fractions");
+        lessonFixture.setTeacher(teacherFixture);
+        lessonFixture.setClassroom(classroomFixture);
+        lessonFixture = lessonRepository.save(lessonFixture);
+
+        String response = mockMvc.perform(post("/api/quizzes/with-questions")
+                        .with(csrf())
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Fractions check",
+                                "lessonId", lessonFixture.getId(),
+                                "questions", List.of(
+                                        Map.of(
+                                                "text", "What is 1/2 of 8?",
+                                                "options", List.of("4", "5", "6"),
+                                                "correctAnswer", "4",
+                                                "difficulty", Difficulty.MEDIUM,
+                                                "skillTag", "Fractions",
+                                                "gradeBand", "Grades 6-8"),
+                                        Map.of(
+                                                "text", "What is 1/4 of 12?",
+                                                "options", List.of("3", "4"),
+                                                "correctAnswer", "3",
+                                                "difficulty", Difficulty.EASY),
+                                        Map.of(
+                                                "text", "What is 3/4 of 16?",
+                                                "options", List.of("12", "10"),
+                                                "correctAnswer", "12",
+                                                "difficulty", Difficulty.HARD))))))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        lessonQuizFixture = objectMapper.readValue(response, Quiz.class);
+        List<Question> questions = questionRepository.findByQuizId(lessonQuizFixture.getId());
+        assertThat(lessonQuizFixture.getTitle()).isEqualTo("Fractions check");
+        assertThat(questions).hasSize(3);
+        assertThat(questions).anySatisfy(question -> {
+            assertThat(question.getOptions()).containsExactly("4", "5", "6");
+            assertThat(question.getCorrectAnswer()).isEqualTo("4");
+        });
+        assertThat(questions).extracting(Question::getDifficulty)
+                .containsExactlyInAnyOrder(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD);
+        assertThat(lessonQuizFixture.getPublished()).isFalse();
+    }
+
+    @Test
+    void quizCreationRequiresAQuestionAtEachDifficulty() throws Exception {
+        MockHttpSession session = registerAndLogin("incomplete-quiz@example.com", "TEACHER");
+        createLessonFixture("incomplete-quiz@example.com", "Incomplete");
+
+        mockMvc.perform(post("/api/quizzes")
+                        .with(csrf())
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Missing two levels",
+                                "lessonId", lessonFixture.getId(),
+                                "questions", List.of(Map.of(
+                                        "text", "What is 1/2 of 8?",
+                                        "options", List.of("4", "5"),
+                                        "correctAnswer", "4",
+                                        "difficulty", Difficulty.MEDIUM))))))
+                .andExpect(status().isBadRequest());
+        assertThat(quizRepository.findByLessonId(lessonFixture.getId())).isEmpty();
+    }
+
+    @Test
+    void publishingAQuizRequiresAllThreeDifficultyLevels() throws Exception {
+        MockHttpSession session = registerAndLogin("incomplete-publish@example.com", "TEACHER");
+        createLessonFixture("incomplete-publish@example.com", "Incomplete publish");
+        lessonQuizFixture = new Quiz();
+        lessonQuizFixture.setTitle("Missing difficulty levels");
+        lessonQuizFixture.setLesson(lessonFixture);
+        lessonQuizFixture.setPublished(false);
+        lessonQuizFixture = quizRepository.save(lessonQuizFixture);
+        questionRepository.save(createLessonQuestion("What is 1/2 of 8?", "4"));
+
+        mockMvc.perform(post("/api/quizzes/{id}/publish", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(session))
+                .andExpect(status().isBadRequest());
+        assertThat(quizRepository.findById(lessonQuizFixture.getId()).orElseThrow().getPublished()).isFalse();
+    }
+
+    @Test
+    void lessonQuizzesStayHiddenUntilPublishedAndCanBeUnpublished() throws Exception {
+        MockHttpSession teacherSession = registerAndLogin("quiz-publisher@example.com", "TEACHER");
+        createLessonFixture("quiz-publisher@example.com", "Publisher");
+        lessonQuizFixture = createDraftLessonQuiz(teacherSession, "Draft fractions quiz");
+
+        MockHttpSession studentSession = registerAndLogin("quiz-reader@example.com", "STUDENT");
+        assertLessonQuizVisibility(studentSession, lessonQuizFixture.getId(), false);
+        assertGenericQuizVisibility(studentSession, lessonQuizFixture.getId(), false);
+        Question draftQuestion = questionRepository.findByQuizId(lessonQuizFixture.getId()).get(0);
+        mockMvc.perform(get("/api/quizzes/{id}", lessonQuizFixture.getId()).session(studentSession))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/questions")
+                        .param("quizId", lessonQuizFixture.getId().toString())
+                        .session(studentSession))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertThat(objectMapper.readTree(result.getResponse().getContentAsString())).isEmpty());
+        mockMvc.perform(post("/api/learning/lesson-attempts")
+                        .with(csrf())
+                        .session(studentSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "quizId", lessonQuizFixture.getId(),
+                                "difficulty", Difficulty.MEDIUM,
+                                "completionTimeSeconds", 10,
+                                "answers", Map.of(draftQuestion.getId(), "4")))))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/quizzes/{id}/publish", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isOk());
+        assertLessonQuizVisibility(studentSession, lessonQuizFixture.getId(), true);
+        assertGenericQuizVisibility(studentSession, lessonQuizFixture.getId(), true);
+
+        mockMvc.perform(post("/api/quizzes/{id}/unpublish", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isOk());
+        assertLessonQuizVisibility(studentSession, lessonQuizFixture.getId(), false);
+        assertGenericQuizVisibility(studentSession, lessonQuizFixture.getId(), false);
+    }
+
+    @Test
+    void quizQuestionsCanBeEditedOnlyBeforeAStudentAttempt() throws Exception {
+        MockHttpSession teacherSession = registerAndLogin("quiz-editor@example.com", "TEACHER");
+        createLessonFixture("quiz-editor@example.com", "Editor");
+        lessonQuizFixture = createDraftLessonQuiz(teacherSession, "Editable fractions quiz");
+        Question question = questionRepository
+                .findByQuizIdAndDifficulty(lessonQuizFixture.getId(), Difficulty.MEDIUM).get(0);
+        Question onlyEasyQuestion = questionRepository
+                .findByQuizIdAndDifficulty(lessonQuizFixture.getId(), Difficulty.EASY).get(0);
+
+        mockMvc.perform(delete("/api/questions/{id}", onlyEasyQuestion.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isBadRequest());
+        assertThat(questionRepository.findById(onlyEasyQuestion.getId())).isPresent();
+
+        mockMvc.perform(post("/api/quizzes/{id}/publish", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/quizzes/{id}/content", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(editQuizRequest(question, lessonQuizFixture, "edited before attempt", false)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/quizzes/{id}/unpublish", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/quizzes/{id}/content", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(singleDifficultyEditRequest(lessonQuizFixture, question)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/quizzes/{id}/content", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(editQuizRequest(question, lessonQuizFixture, "Updated fraction question", false)))
+                .andExpect(status().isOk());
+        assertThat(questionRepository.findById(question.getId()).orElseThrow().getText())
+                .isEqualTo("Updated fraction question");
+
+        String addQuestionRequest = editQuizRequest(question, lessonQuizFixture, "Updated fraction question", true);
+        mockMvc.perform(put("/api/quizzes/{id}/content", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addQuestionRequest))
+                .andExpect(status().isOk());
+        assertThat(questionRepository.findByQuizId(lessonQuizFixture.getId())).hasSize(4);
+        mockMvc.perform(put("/api/quizzes/{id}/content", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(editQuizRequest(question, lessonQuizFixture, "Updated fraction question", false)))
+                .andExpect(status().isOk());
+        assertThat(questionRepository.findByQuizId(lessonQuizFixture.getId())).hasSize(3);
+
+        mockMvc.perform(post("/api/quizzes/{id}/publish", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isOk());
+        MockHttpSession studentSession = registerAndLogin("quiz-attempt-student@example.com", "STUDENT");
+        mockMvc.perform(post("/api/learning/lesson-attempts")
+                        .with(csrf())
+                        .session(studentSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "quizId", lessonQuizFixture.getId(),
+                                "difficulty", Difficulty.MEDIUM,
+                                "completionTimeSeconds", 20,
+                                "answers", Map.of(question.getId(), "4")))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/quizzes/{id}/unpublish", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isConflict());
+        assertThat(quizRepository.findById(lessonQuizFixture.getId()).orElseThrow().getPublished()).isTrue();
+        mockMvc.perform(put("/api/quizzes/{id}/content", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(editQuizRequest(question, lessonQuizFixture, "Blocked after attempt", false)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete("/api/questions/{id}", question.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete("/api/quizzes/{id}", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void premadeQuizzesCannotBeEditedPublishedOrDeleted() throws Exception {
+        MockHttpSession teacherSession = registerAndLogin("premade-manager@example.com", "TEACHER");
+        Quiz premadeQuiz = quizRepository.findByTopicKey("number-operations").orElseThrow();
+        Question premadeQuestion = questionRepository.findByQuizId(premadeQuiz.getId()).get(0);
+
+        mockMvc.perform(put("/api/quizzes/{id}", premadeQuiz.getId())
+                        .with(csrf())
+                        .session(teacherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("title", "Changed", "lessonId", 1))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/quizzes/{id}/publish", premadeQuiz.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/questions/{id}", premadeQuestion.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/quizzes/{id}", premadeQuiz.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void studentsCannotSubmitAnAttemptAtAChosenNoncurrentTier() throws Exception {
         MockHttpSession session = registerAndLogin("wrong-tier@example.com", "STUDENT");
         Quiz quiz = quizRepository.findByTopicKey("number-operations").orElseThrow();
@@ -215,6 +484,12 @@ class LearnerQuizIntegrationTests {
         Question second = createLessonQuestion("What is 1/4 of 12?", "3");
         first = questionRepository.save(first);
         second = questionRepository.save(second);
+        Question easyQuestion = createLessonQuestion("What is 1/4 of 12?", "3");
+        easyQuestion.setDifficulty(Difficulty.EASY);
+        easyQuestion = questionRepository.save(easyQuestion);
+        Question hardQuestion = createLessonQuestion("What is 3/4 of 16?", "12");
+        hardQuestion.setDifficulty(Difficulty.HARD);
+        questionRepository.save(hardQuestion);
 
         String listedQuizzes = mockMvc.perform(get("/api/learning/lesson-quizzes").session(session))
                 .andExpect(status().isOk())
@@ -231,6 +506,7 @@ class LearnerQuizIntegrationTests {
         }
         assertThat(listedQuiz).isNotNull();
         assertThat(listedQuiz.path("lessonTitle").asText()).isEqualTo("Fractions");
+        assertThat(listedQuiz.path("currentDifficulty").asText()).isEqualTo(Difficulty.MEDIUM.name());
         assertThat(listedQuiz.path("questionPools").path("MEDIUM").get(0).has("correctAnswer")).isFalse();
 
         String resultJson = mockMvc.perform(post("/api/learning/lesson-attempts")
@@ -241,7 +517,7 @@ class LearnerQuizIntegrationTests {
                                 "quizId", lessonQuizFixture.getId(),
                                 "difficulty", Difficulty.MEDIUM,
                                 "completionTimeSeconds", 73,
-                                "answers", Map.of(first.getId(), "4", second.getId(), "wrong")))))
+                                "answers", Map.of(first.getId(), "4", second.getId(), "")))))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
@@ -252,6 +528,8 @@ class LearnerQuizIntegrationTests {
         assertThat(result.path("totalQuestions").asInt()).isEqualTo(2);
         assertThat(result.path("scorePercent").asDouble()).isEqualTo(50.0);
         assertThat(result.path("completionTimeSeconds").asLong()).isEqualTo(73);
+        assertThat(result.path("completedDifficulty").asText()).isEqualTo(Difficulty.MEDIUM.name());
+        assertThat(result.path("nextDifficulty").asText()).isEqualTo(Difficulty.EASY.name());
 
         var savedAttempt = attemptRepository.findByQuizId(lessonQuizFixture.getId()).get(0);
         assertThat(savedAttempt.getStudent().getId()).isEqualTo(student.getId());
@@ -259,6 +537,40 @@ class LearnerQuizIntegrationTests {
         assertThat(savedAttempt.getScorePercent()).isEqualTo(50.0);
         assertThat(savedAttempt.getCompletionTimeSeconds()).isEqualTo(73);
         assertThat(savedAttempt.getLearnerSubmission()).isTrue();
+
+        JsonNode updatedQuizList = objectMapper.readTree(mockMvc.perform(get("/api/learning/lesson-quizzes").session(session))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(updatedQuizList.get(0).path("currentDifficulty").asText()).isEqualTo(Difficulty.EASY.name());
+
+        mockMvc.perform(post("/api/learning/lesson-attempts")
+                        .with(csrf())
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "quizId", lessonQuizFixture.getId(),
+                                "difficulty", Difficulty.MEDIUM,
+                                "completionTimeSeconds", 10,
+                                "answers", Map.of(first.getId(), "4", second.getId(), "4")))))
+                .andExpect(status().isConflict());
+
+        String easyResultJson = mockMvc.perform(post("/api/learning/lesson-attempts")
+                        .with(csrf())
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "quizId", lessonQuizFixture.getId(),
+                                "difficulty", Difficulty.EASY,
+                                "completionTimeSeconds", 20,
+                                "answers", Map.of(easyQuestion.getId(), "3")))))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(objectMapper.readTree(easyResultJson).path("nextDifficulty").asText())
+                .isEqualTo(Difficulty.MEDIUM.name());
     }
 
     private Question createLessonQuestion(String text, String correctAnswer) {
@@ -271,6 +583,128 @@ class LearnerQuizIntegrationTests {
         question.setSkillTag("Fractions");
         question.setGradeBand("Grades 6-8");
         return question;
+    }
+
+    private void createLessonFixture(String email, String name) {
+        teacherFixture = userRepository.findByEmailIgnoreCase(email).orElseThrow();
+        classroomFixture = new Classroom();
+        classroomFixture.setName(name + " classroom");
+        classroomFixture.setSubject("Math");
+        classroomFixture.setJoinCode(name.toLowerCase() + "-quiz-test");
+        classroomFixture = classroomRepository.save(classroomFixture);
+
+        lessonFixture = new Lesson();
+        lessonFixture.setTitle("Fractions");
+        lessonFixture.setTeacher(teacherFixture);
+        lessonFixture.setClassroom(classroomFixture);
+        lessonFixture = lessonRepository.save(lessonFixture);
+    }
+
+    private Quiz createDraftLessonQuiz(MockHttpSession teacherSession, String title) throws Exception {
+        String response = mockMvc.perform(post("/api/quizzes/with-questions")
+                        .with(csrf())
+                        .session(teacherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", title,
+                                "lessonId", lessonFixture.getId(),
+                                "questions", List.of(
+                                        Map.of(
+                                                "text", "What is 1/4 of 12?",
+                                                "options", List.of("3", "4"),
+                                                "correctAnswer", "3",
+                                                "difficulty", Difficulty.EASY),
+                                        Map.of(
+                                                "text", "What is 1/2 of 8?",
+                                                "options", List.of("4", "5"),
+                                                "correctAnswer", "4",
+                                                "difficulty", Difficulty.MEDIUM),
+                                        Map.of(
+                                                "text", "What is 3/4 of 16?",
+                                                "options", List.of("12", "10"),
+                                                "correctAnswer", "12",
+                                                "difficulty", Difficulty.HARD))))))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return objectMapper.readValue(response, Quiz.class);
+    }
+
+    private String editQuizRequest(Question question, Quiz quiz, String questionText, boolean addQuestion)
+            throws Exception {
+        List<Map<String, Object>> questionPayloads = new java.util.ArrayList<>();
+        for (Question existing : questionRepository.findByQuizId(quiz.getId())) {
+            if (!addQuestion && "What is 1/3 of 12?".equals(existing.getText())) {
+                continue;
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("id", existing.getId());
+            payload.put("text", existing.getId().equals(question.getId()) ? questionText : existing.getText());
+            payload.put("options", existing.getOptions());
+            payload.put("correctAnswer", existing.getCorrectAnswer());
+            payload.put("difficulty", existing.getDifficulty());
+            payload.put("skillTag", existing.getSkillTag());
+            payload.put("gradeBand", existing.getGradeBand());
+            questionPayloads.add(payload);
+        }
+        if (addQuestion) {
+            questionPayloads.add(Map.of(
+                    "text", "What is 1/3 of 12?",
+                    "options", List.of("4", "3"),
+                    "correctAnswer", "4",
+                    "difficulty", Difficulty.MEDIUM));
+        }
+        return objectMapper.writeValueAsString(Map.of(
+                "title", quiz.getTitle(),
+                "lessonId", lessonFixture.getId(),
+                "questions", questionPayloads));
+    }
+
+    private String singleDifficultyEditRequest(Quiz quiz, Question question) throws Exception {
+        return objectMapper.writeValueAsString(Map.of(
+                "title", quiz.getTitle(),
+                "lessonId", lessonFixture.getId(),
+                "questions", List.of(Map.of(
+                        "id", question.getId(),
+                        "text", question.getText(),
+                        "options", question.getOptions(),
+                        "correctAnswer", question.getCorrectAnswer(),
+                        "difficulty", question.getDifficulty()))));
+    }
+
+    private void assertLessonQuizVisibility(MockHttpSession session, Long quizId, boolean expectedVisible)
+            throws Exception {
+        JsonNode quizzes = objectMapper.readTree(mockMvc.perform(get("/api/learning/lesson-quizzes").session(session))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        boolean visible = false;
+        for (JsonNode quiz : quizzes) {
+            if (quiz.path("id").asLong() == quizId) {
+                visible = true;
+                break;
+            }
+        }
+        assertThat(visible).isEqualTo(expectedVisible);
+    }
+
+    private void assertGenericQuizVisibility(MockHttpSession session, Long quizId, boolean expectedVisible)
+            throws Exception {
+        JsonNode quizzes = objectMapper.readTree(mockMvc.perform(get("/api/quizzes").session(session))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        boolean visible = false;
+        for (JsonNode quiz : quizzes) {
+            if (quiz.path("id").asLong() == quizId) {
+                visible = true;
+                break;
+            }
+        }
+        assertThat(visible).isEqualTo(expectedVisible);
     }
 
     private void assertNextTier(MockHttpSession session,

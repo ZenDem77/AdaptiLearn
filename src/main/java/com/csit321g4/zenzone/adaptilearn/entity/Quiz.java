@@ -30,6 +30,8 @@ public class Quiz {
     @Column(unique = true)
     private String topicKey;
 
+    private Boolean published = true;
+
     private LocalDateTime createdAt;
 
     @PrePersist

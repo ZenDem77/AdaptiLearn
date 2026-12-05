@@ -10,6 +10,7 @@ public record LearnerLessonQuizResponse(
         String title,
         Long lessonId,
         String lessonTitle,
+        Difficulty currentDifficulty,
         Map<Difficulty, List<LearnerQuestionResponse>> questionPools
 ) {
 }

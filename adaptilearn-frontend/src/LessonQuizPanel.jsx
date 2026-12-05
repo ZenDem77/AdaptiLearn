@@ -43,23 +43,18 @@ function LessonQuizPanel() {
     return () => { cancelled = true }
   }, [])
 
-  const availableLevels = selectedQuiz
-    ? Object.entries(selectedQuiz.questionPools).filter(([, pool]) => pool.length > 0)
-    : []
-
   const openQuiz = (quiz) => {
-    const firstAvailable = Object.entries(quiz.questionPools).find(([, pool]) => pool.length > 0)
     setSelectedQuiz(quiz)
-    setDifficulty(firstAvailable?.[0] ?? 'MEDIUM')
+    setDifficulty(quiz.currentDifficulty ?? 'MEDIUM')
     setResult(null)
     setQuestions([])
     setError('')
   }
 
-  const startAttempt = () => {
-    const pool = selectedQuiz?.questionPools?.[difficulty] ?? []
+  const startAttempt = (level = difficulty) => {
+    const pool = selectedQuiz?.questionPools?.[level] ?? []
     if (pool.length === 0) {
-      setError('This lesson quiz has no questions at the selected level yet.')
+      setError('This lesson quiz has no questions at the recommended level yet.')
       return
     }
 
@@ -112,6 +107,16 @@ function LessonQuizPanel() {
   }
 
   if (result) {
+    const stayedAtBoundary = result.completedDifficulty === result.nextDifficulty &&
+      ((result.scorePercent < 60 && result.completedDifficulty === 'EASY') ||
+        (result.scorePercent > 80 && result.completedDifficulty === 'HARD'))
+    let feedback = 'Your next attempt stays at the same level.'
+    if (result.nextDifficulty !== result.completedDifficulty) {
+      feedback = `Your next attempt moves to ${difficultyLabels[result.nextDifficulty]} difficulty.`
+    } else if (stayedAtBoundary) {
+      feedback = `You are at the ${difficultyLabels[result.nextDifficulty].toLowerCase()} end of this quiz, so your next attempt stays here.`
+    }
+
     return (
       <section className="practice-page">
         <p className="eyebrow">QUIZ COMPLETE</p>
@@ -121,10 +126,25 @@ function LessonQuizPanel() {
           <span className="practice-result-score">{result.scorePercent}%</span>
           <p>You got {result.correctCount} of {result.totalQuestions} questions correct.</p>
           <p>Completion time: {result.completionTimeSeconds} seconds.</p>
-          <h2>Your score and completion time have been recorded for this lesson.</h2>
+          <h2>{feedback}</h2>
+          <p className="practice-muted">Scores below 60% move down a level. Scores above 80% move up. Scores from 60% through 80% stay at the same level.</p>
           <div className="practice-actions">
-            <button type="button" className="button button-primary" onClick={startAttempt}>Try this level again</button>
-            <button type="button" className="button button-quiet" onClick={() => { setSelectedQuiz(null); setResult(null); setError('') }}>
+            <button type="button" className="button button-primary" onClick={() => {
+              const nextDifficulty = result.nextDifficulty
+              setDifficulty(nextDifficulty)
+              setSelectedQuiz((current) => ({ ...current, currentDifficulty: nextDifficulty }))
+              startAttempt(nextDifficulty)
+            }}>
+              Try {difficultyLabels[result.nextDifficulty]} level
+            </button>
+            <button type="button" className="button button-quiet" onClick={() => {
+              setSelectedQuiz(null)
+              setResult(null)
+              setQuestions([])
+              setAnswers({})
+              setStartedAt(0)
+              setError('')
+            }}>
               Choose another lesson
             </button>
           </div>
@@ -140,7 +160,7 @@ function LessonQuizPanel() {
           <div>
             <p className="eyebrow">{difficultyLabels[difficulty].toUpperCase()} LEVEL · {selectedQuiz.lessonTitle}</p>
             <h1>{selectedQuiz.title}</h1>
-            <p className="practice-muted">Answer all {questions.length} questions. Skipped questions count as incorrect.</p>
+            <p className="practice-muted">Answer as many as you can. Unanswered questions earn 0 points and remain in the total.</p>
           </div>
           <button type="button" className="button button-quiet" onClick={() => setQuestions([])}>Exit quiz</button>
         </div>
@@ -163,16 +183,6 @@ function LessonQuizPanel() {
                     <span>{option}</span>
                   </label>
                 ))}
-                <label>
-                  <input
-                    type="radio"
-                    name={`answer-${question.id}`}
-                    value=""
-                    checked={answers[question.id] === ''}
-                    onChange={() => setAnswers((current) => ({ ...current, [question.id]: '' }))}
-                  />
-                  <span>Skip this question</span>
-                </label>
               </div>
             </fieldset>
           ))}
@@ -191,25 +201,11 @@ function LessonQuizPanel() {
         <h1>{selectedQuiz.lessonTitle}</h1>
         <article className="practice-start-card">
           <h2>{selectedQuiz.title}</h2>
-          <p>Choose a level to see the questions for this lesson quiz.</p>
-          <div className="practice-actions" role="group" aria-label="Choose quiz level">
-            {availableLevels.map(([level, pool]) => (
-              <button
-                type="button"
-                key={level}
-                className={`button ${difficulty === level ? 'button-secondary' : 'button-quiet'}`}
-                aria-pressed={difficulty === level}
-                onClick={() => setDifficulty(level)}
-              >
-                {difficultyLabels[level]} ({pool.length})
-              </button>
-            ))}
-          </div>
-          {availableLevels.length === 0 && <p className="practice-muted">No questions have been added to this quiz yet.</p>}
+          <p>Your recommended level is {difficultyLabels[difficulty]}. Your level changes based on your score.</p>
           {error && <div className="alert alert-error" role="alert">{error}</div>}
           <div className="practice-actions">
-            <button type="button" className="button button-primary" disabled={availableLevels.length === 0} onClick={startAttempt}>
-              Start {selectedQuiz.questionPools[difficulty]?.length ?? 0}-question quiz
+            <button type="button" className="button button-primary" disabled={!selectedQuiz.questionPools[difficulty]?.length} onClick={() => startAttempt()}>
+              Start {selectedQuiz.questionPools[difficulty]?.length ?? 0}-question {difficultyLabels[difficulty]} quiz
             </button>
             <button type="button" className="button button-quiet" onClick={() => { setSelectedQuiz(null); setError('') }}>
               Back to lessons

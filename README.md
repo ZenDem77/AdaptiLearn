@@ -4,7 +4,9 @@ AdaptiLearn is a Spring Boot REST API with a React/Vite workspace for managing t
 
 The student workspace includes a starter math question bank: Number & Operations, Algebra & Patterns, and Geometry & Data. Each topic has Foundation, Growing, and Challenge tiers with grade-band and skill tags, and draws 10 questions from a 12-question pool per tier. The bank includes representative elementary, middle-school, and high-school skills; it is not a comprehensive or standards-aligned K-12 curriculum.
 
-Students start each topic at the Growing tier. After a submitted 10-question attempt, a score below 60% moves that topic down one tier, a score above 80% moves it up one tier, and scores from 60% through 80% leave it unchanged. The tier is bounded at Foundation and Challenge, and progress is tracked independently for each topic. Skipped questions count as incorrect.
+Students start each topic at the Growing tier. After a submitted 10-question attempt, a score below 60% moves that topic down one tier, a score above 80% moves it up one tier, and scores from 60% through 80% leave it unchanged. The tier is bounded at Foundation and Challenge, and progress is tracked independently for each topic. Unanswered questions earn no points and remain in the total possible score.
+
+Lesson-linked quizzes use the same adaptive thresholds independently for each student and quiz. A student's first attempt starts at Growing; each subsequent attempt starts at the level recommended by their previous score.
 
 ## Requirements
 
@@ -78,6 +80,8 @@ Student quiz endpoints:
 - `POST /api/learning/attempts` scores a student's selected 10 questions and records the result. The authenticated student identity is used; clients cannot choose another student's ID.
 - `GET /api/learning/lesson-quizzes` returns quizzes linked to lessons, with question pools that omit answer keys.
 - `POST /api/learning/lesson-attempts` scores all questions at the selected difficulty and records the attempt's score and completion time for the authenticated student and linked lesson.
+
+Teacher-created lesson quizzes must include at least one Foundation, Growing, and Challenge question before they can be created, edited, or published. They are saved as unpublished drafts and remain hidden from students until published from the teacher's Quizzes actions. Teachers must unpublish a quiz before editing its questions, choices, or correct answers. Once a student has submitted an attempt, a published quiz cannot be unpublished, and the quiz or its questions can no longer be edited or deleted. Existing lesson quizzes remain published. Premade quizzes cannot be edited, published, unpublished, or deleted.
 
 Question, quiz, and generic attempt create/update/delete endpoints are teacher-only. Custom quizzes continue to use the lesson relationship; premade quizzes are available without teacher-created lessons.
 

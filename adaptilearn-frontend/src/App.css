@@ -718,9 +718,14 @@ tbody tr:hover {
 }
 
 .row-actions {
-  min-width: 112px;
+  min-width: 180px;
   text-align: right;
-  white-space: nowrap;
+  white-space: normal;
+}
+
+.row-action-note {
+  color: #849089;
+  font-size: 10px;
 }
 
 .text-button {
@@ -894,6 +899,69 @@ tbody tr:hover {
   display: grid;
   gap: 14px;
   padding: 20px 24px 8px;
+}
+
+.quiz-question-builder {
+  display: grid;
+  gap: 12px;
+}
+
+.quiz-question-builder-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quiz-question-builder-heading h3 {
+  margin-bottom: 4px;
+  color: #303a34;
+  font-size: 13px;
+}
+
+.quiz-question-builder-heading p {
+  color: #849089;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.quiz-question-builder-heading .button {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  font-size: 10px;
+}
+
+.quiz-difficulty-warning {
+  margin: 0 24px 12px;
+  padding: 10px 12px;
+  border: 1px solid #f0d7d4;
+  border-radius: 8px;
+  color: #90423c;
+  background: #fff7f5;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.quiz-question-draft {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #e6ebe6;
+  border-radius: 8px;
+  background: #fbfcfb;
+}
+
+.quiz-question-draft legend {
+  padding: 0 5px;
+  color: #39443d;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.quiz-question-remove {
+  justify-self: end;
 }
 
 .form-field {

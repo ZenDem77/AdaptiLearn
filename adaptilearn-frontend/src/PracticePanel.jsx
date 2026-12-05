@@ -124,7 +124,14 @@ function PracticePanel() {
             <button type="button" className="button button-primary" onClick={startAttempt}>
               Try {difficultyLabels[result.nextDifficulty]} level
             </button>
-            <button type="button" className="button button-quiet" onClick={() => { setResult(null); setSelectedQuiz(null); setError('') }}>
+            <button type="button" className="button button-quiet" onClick={() => {
+              setResult(null)
+              setSelectedQuiz(null)
+              setAttemptQuestions([])
+              setAnswers({})
+              setStartedAt(0)
+              setError('')
+            }}>
               Choose another quiz
             </button>
           </div>
@@ -140,7 +147,7 @@ function PracticePanel() {
           <div>
             <p className="eyebrow">{difficultyLabels[selectedQuiz.currentDifficulty].toUpperCase()} LEVEL</p>
             <h1>{selectedQuiz.title}</h1>
-            <p className="practice-muted">Answer all 10 questions. Choose “Skip” if you are unsure; skipped questions count as incorrect.</p>
+            <p className="practice-muted">Answer as many as you can. Unanswered questions earn 0 points and remain in the total.</p>
           </div>
           <button type="button" className="button button-quiet" onClick={() => setAttemptQuestions([])}>Exit quiz</button>
         </div>
@@ -163,16 +170,6 @@ function PracticePanel() {
                     <span>{option}</span>
                   </label>
                 ))}
-                <label>
-                  <input
-                    type="radio"
-                    name={`answer-${question.id}`}
-                    value=""
-                    checked={answers[question.id] === ''}
-                    onChange={() => setAnswers((current) => ({ ...current, [question.id]: '' }))}
-                  />
-                  <span>Skip this question</span>
-                </label>
               </div>
             </fieldset>
           ))}

@@ -21,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -56,11 +57,11 @@ public class LearnerQuizService {
     }
 
     public List<LearnerLessonQuizResponse> findLessonQuizzes(String email) {
-        requireStudent(email);
+        User student = requireStudent(email);
         return quizRepository.findAll().stream()
-                .filter(quiz -> quiz.getLesson() != null)
+                .filter(quiz -> quiz.getLesson() != null && Boolean.TRUE.equals(quiz.getPublished()))
                 .sorted((first, second) -> first.getTitle().compareTo(second.getTitle()))
-                .map(this::toLessonQuizResponse)
+                .map(quiz -> toLessonQuizResponse(quiz, currentLessonDifficulty(student, quiz)))
                 .toList();
     }
 
@@ -78,7 +79,7 @@ public class LearnerQuizService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This quiz does not have enough questions at that difficulty");
         }
         if (request.answers().size() != QUESTIONS_PER_ATTEMPT) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Submit exactly 10 answers; leave skipped answers blank");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Submit exactly 10 answers; leave unanswered answers blank");
         }
 
         Map<Long, Question> eligibleQuestions = pool.stream()
@@ -115,8 +116,12 @@ public class LearnerQuizService {
             LearnerQuizAttemptRequest request) {
         User student = requireStudent(email);
         Quiz quiz = quizRepository.findById(request.quizId())
-                .filter(candidate -> candidate.getLesson() != null)
+                .filter(candidate -> candidate.getLesson() != null && Boolean.TRUE.equals(candidate.getPublished()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lesson quiz not found"));
+        Difficulty expectedDifficulty = currentLessonDifficulty(student, quiz);
+        if (request.difficulty() != expectedDifficulty) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Take this lesson quiz at your current difficulty");
+        }
         List<Question> pool = questionRepository.findByQuizIdAndDifficulty(quiz.getId(), request.difficulty());
         if (pool.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This lesson quiz has no questions at that difficulty");
@@ -136,6 +141,7 @@ public class LearnerQuizService {
         }
 
         double percent = Math.round(correct * 10000.0 / pool.size()) / 100.0;
+        Difficulty nextDifficulty = availableLessonDifficulty(quiz, adapt(request.difficulty(), percent));
         QuizAttempt attempt = new QuizAttempt();
         attempt.setStudent(student);
         attempt.setQuiz(quiz);
@@ -151,20 +157,43 @@ public class LearnerQuizService {
                 correct,
                 pool.size(),
                 percent,
-                request.completionTimeSeconds());
+                request.completionTimeSeconds(),
+                request.difficulty(),
+                nextDifficulty);
     }
 
     private LearnerQuizResponse toResponse(Quiz quiz, Difficulty current) {
         return new LearnerQuizResponse(quiz.getId(), quiz.getTitle(), current, questionPools(quiz));
     }
 
-    private LearnerLessonQuizResponse toLessonQuizResponse(Quiz quiz) {
+    private LearnerLessonQuizResponse toLessonQuizResponse(Quiz quiz, Difficulty currentDifficulty) {
         return new LearnerLessonQuizResponse(
                 quiz.getId(),
                 quiz.getTitle(),
                 quiz.getLesson().getId(),
                 quiz.getLesson().getTitle(),
+                currentDifficulty,
                 questionPools(quiz));
+    }
+
+    private Difficulty currentLessonDifficulty(User student, Quiz quiz) {
+        Difficulty recommended = attemptRepository
+                .findFirstByStudentIdAndQuizIdAndLearnerSubmissionTrueOrderBySubmittedAtDescIdDesc(
+                        student.getId(), quiz.getId())
+                .map(attempt -> adapt(attempt.getDifficulty(), attempt.getScorePercent()))
+                .orElse(Difficulty.MEDIUM);
+        return availableLessonDifficulty(quiz, recommended);
+    }
+
+    private Difficulty availableLessonDifficulty(Quiz quiz, Difficulty recommended) {
+        List<Difficulty> available = java.util.Arrays.stream(Difficulty.values())
+                .filter(difficulty -> !questionRepository
+                        .findByQuizIdAndDifficulty(quiz.getId(), difficulty).isEmpty())
+                .toList();
+        return available.stream()
+                .min(Comparator.comparingInt(difficulty ->
+                        Math.abs(difficulty.ordinal() - recommended.ordinal())))
+                .orElse(recommended);
     }
 
     private Map<Difficulty, List<LearnerQuestionResponse>> questionPools(Quiz quiz) {
