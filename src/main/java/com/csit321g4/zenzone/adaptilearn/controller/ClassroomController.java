@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/classrooms")
@@ -29,28 +30,28 @@ public class ClassroomController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Classroom create(@Valid @RequestBody ClassroomRequest request) {
-        return classroomService.create(request);
+    public Classroom create(@Valid @RequestBody ClassroomRequest request, Principal principal) {
+        return classroomService.create(request, principal.getName());
     }
 
     @GetMapping
-    public List<Classroom> findAll() {
-        return classroomService.findAll();
+    public List<Classroom> findAll(Principal principal) {
+        return classroomService.findAll(principal.getName());
     }
 
     @GetMapping("/{id}")
-    public Classroom findById(@PathVariable Long id) {
-        return classroomService.findById(id);
+    public Classroom findById(@PathVariable Long id, Principal principal) {
+        return classroomService.findById(id, principal.getName());
     }
 
     @PutMapping("/{id}")
-    public Classroom update(@PathVariable Long id, @Valid @RequestBody ClassroomRequest request) {
-        return classroomService.update(id, request);
+    public Classroom update(@PathVariable Long id, @Valid @RequestBody ClassroomRequest request, Principal principal) {
+        return classroomService.update(id, request, principal.getName());
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
-        classroomService.delete(id);
+    public void delete(@PathVariable Long id, Principal principal) {
+        classroomService.delete(id, principal.getName());
     }
 }

@@ -36,15 +36,18 @@ public class LearnerQuizService {
     private final QuestionRepository questionRepository;
     private final QuizAttemptRepository attemptRepository;
     private final UserService userService;
+    private final ResourceAuthorizationService authorizationService;
 
     public LearnerQuizService(QuizRepository quizRepository,
                               QuestionRepository questionRepository,
                               QuizAttemptRepository attemptRepository,
-                              UserService userService) {
+                              UserService userService,
+                              ResourceAuthorizationService authorizationService) {
         this.quizRepository = quizRepository;
         this.questionRepository = questionRepository;
         this.attemptRepository = attemptRepository;
         this.userService = userService;
+        this.authorizationService = authorizationService;
     }
 
     public List<LearnerQuizResponse> findQuizzes(String email) {
@@ -59,7 +62,9 @@ public class LearnerQuizService {
     public List<LearnerLessonQuizResponse> findLessonQuizzes(String email) {
         User student = requireStudent(email);
         return quizRepository.findAll().stream()
-                .filter(quiz -> quiz.getLesson() != null && Boolean.TRUE.equals(quiz.getPublished()))
+                .filter(quiz -> quiz.getLesson() != null
+                        && Boolean.TRUE.equals(quiz.getPublished())
+                        && authorizationService.canReadLesson(email, quiz.getLesson()))
                 .sorted((first, second) -> first.getTitle().compareTo(second.getTitle()))
                 .map(quiz -> toLessonQuizResponse(quiz, currentLessonDifficulty(student, quiz)))
                 .toList();
@@ -117,6 +122,7 @@ public class LearnerQuizService {
         User student = requireStudent(email);
         Quiz quiz = quizRepository.findById(request.quizId())
                 .filter(candidate -> candidate.getLesson() != null && Boolean.TRUE.equals(candidate.getPublished()))
+                .filter(candidate -> authorizationService.canReadLesson(email, candidate.getLesson()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lesson quiz not found"));
         Difficulty expectedDifficulty = currentLessonDifficulty(student, quiz);
         if (request.difficulty() != expectedDifficulty) {

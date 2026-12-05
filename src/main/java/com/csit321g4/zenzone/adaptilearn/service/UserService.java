@@ -1,6 +1,7 @@
 package com.csit321g4.zenzone.adaptilearn.service;
 
 import com.csit321g4.zenzone.adaptilearn.entity.User;
+import com.csit321g4.zenzone.adaptilearn.entity.Role;
 import com.csit321g4.zenzone.adaptilearn.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -41,6 +42,12 @@ public class UserService {
 
     public List<User> findAll() {
         return userRepository.findAll();
+    }
+
+    public List<User> findStudents() {
+        return userRepository.findAll().stream()
+                .filter(user -> user.getRole() == Role.STUDENT)
+                .toList();
     }
 
     public User findById(Long id) {

@@ -4,7 +4,9 @@ import com.csit321g4.zenzone.adaptilearn.dto.LessonRequest;
 import com.csit321g4.zenzone.adaptilearn.entity.Lesson;
 import com.csit321g4.zenzone.adaptilearn.entity.Role;
 import com.csit321g4.zenzone.adaptilearn.entity.User;
+import com.csit321g4.zenzone.adaptilearn.entity.Classroom;
 import com.csit321g4.zenzone.adaptilearn.repository.LessonRepository;
+import com.csit321g4.zenzone.adaptilearn.repository.ClassroomRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -15,53 +17,88 @@ import java.util.List;
 public class LessonService {
 
     private final LessonRepository lessonRepository;
+    private final ClassroomRepository classroomRepository;
     private final UserService userService;
     private final ClassroomService classroomService;
 
-    public LessonService(LessonRepository lessonRepository, UserService userService, ClassroomService classroomService) {
+    public LessonService(
+            LessonRepository lessonRepository,
+            ClassroomRepository classroomRepository,
+            UserService userService,
+            ClassroomService classroomService) {
         this.lessonRepository = lessonRepository;
+        this.classroomRepository = classroomRepository;
         this.userService = userService;
         this.classroomService = classroomService;
     }
 
-    public Lesson create(LessonRequest request) {
+    public Lesson create(LessonRequest request, String email) {
         Lesson lesson = new Lesson();
-        apply(lesson, request);
+        apply(lesson, request, requireTeacher(email), email);
         return lessonRepository.save(lesson);
     }
 
-    public List<Lesson> findAll() {
-        return lessonRepository.findAll();
-    }
-
-    public List<Lesson> findByTeacher(Long teacherId) {
-        return lessonRepository.findByTeacherId(teacherId);
-    }
-
-    public Lesson findById(Long id) {
-        return lessonRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lesson not found"));
-    }
-
-    public Lesson update(Long id, LessonRequest request) {
-        Lesson lesson = findById(id);
-        apply(lesson, request);
-        return lessonRepository.save(lesson);
-    }
-
-    public void delete(Long id) {
-        lessonRepository.delete(findById(id));
-    }
-
-    private void apply(Lesson lesson, LessonRequest request) {
-        User teacher = userService.findById(request.teacherId());
-        if (teacher.getRole() != Role.TEACHER) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only teachers can manage lessons");
+    public List<Lesson> findAll(String email) {
+        User user = userService.findByEmail(email);
+        if (user.getRole() == Role.TEACHER) {
+            return lessonRepository.findByTeacherId(user.getId()).stream()
+                    .filter(lesson -> lesson.getClassroom().getOwner() != null
+                            && lesson.getClassroom().getOwner().getId().equals(user.getId()))
+                    .toList();
         }
+        List<Long> classroomIds = classroomRepository.findByStudentsId(user.getId()).stream()
+                .map(Classroom::getId)
+                .toList();
+        return classroomIds.isEmpty()
+                ? List.of()
+                : lessonRepository.findByClassroomIdIn(classroomIds);
+    }
+
+    public Lesson findById(Long id, String email) {
+        User user = userService.findByEmail(email);
+        Lesson lesson = lessonRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lesson not found"));
+        if (user.getRole() == Role.TEACHER) {
+            requireTeacherOwns(lesson, user);
+        } else if (lesson.getClassroom().getStudents().stream()
+                .noneMatch(student -> student.getId().equals(user.getId()))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Lesson not found");
+        }
+        return lesson;
+    }
+
+    public Lesson update(Long id, LessonRequest request, String email) {
+        User teacher = requireTeacher(email);
+        Lesson lesson = findById(id, email);
+        apply(lesson, request, teacher, email);
+        return lessonRepository.save(lesson);
+    }
+
+    public void delete(Long id, String email) {
+        lessonRepository.delete(findById(id, email));
+    }
+
+    private void apply(Lesson lesson, LessonRequest request, User teacher, String email) {
         lesson.setTitle(request.title());
         lesson.setDescription(request.description());
         lesson.setContent(request.content());
         lesson.setTeacher(teacher);
-        lesson.setClassroom(classroomService.findById(request.classroomId()));
+        lesson.setClassroom(classroomService.findById(request.classroomId(), email));
+    }
+
+    private User requireTeacher(String email) {
+        User teacher = userService.findByEmail(email);
+        if (teacher.getRole() != Role.TEACHER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only teachers can manage lessons");
+        }
+        return teacher;
+    }
+
+    private void requireTeacherOwns(Lesson lesson, User teacher) {
+        if (!lesson.getTeacher().getId().equals(teacher.getId())
+                || lesson.getClassroom().getOwner() == null
+                || !lesson.getClassroom().getOwner().getId().equals(teacher.getId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Lesson not found");
+        }
     }
 }

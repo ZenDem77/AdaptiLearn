@@ -94,7 +94,7 @@ class AuthenticationIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("ada@example.com"));
         mockMvc.perform(get("/api/users").session(session))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/auth/logout").with(csrf()).session(session))
                 .andExpect(status().isNoContent());

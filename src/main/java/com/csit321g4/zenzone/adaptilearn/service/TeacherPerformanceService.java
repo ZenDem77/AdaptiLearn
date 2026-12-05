@@ -10,6 +10,7 @@ import com.csit321g4.zenzone.adaptilearn.entity.QuizAttempt;
 import com.csit321g4.zenzone.adaptilearn.entity.Role;
 import com.csit321g4.zenzone.adaptilearn.entity.User;
 import com.csit321g4.zenzone.adaptilearn.repository.LessonRepository;
+import com.csit321g4.zenzone.adaptilearn.repository.ClassroomRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.ProgressRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.QuizAttemptRepository;
 import org.springframework.http.HttpStatus;
@@ -29,16 +30,19 @@ public class TeacherPerformanceService {
     private static final double AT_RISK_THRESHOLD = 60.0;
 
     private final LessonRepository lessonRepository;
+    private final ClassroomRepository classroomRepository;
     private final QuizAttemptRepository attemptRepository;
     private final ProgressRepository progressRepository;
     private final UserService userService;
 
     public TeacherPerformanceService(
             LessonRepository lessonRepository,
+            ClassroomRepository classroomRepository,
             QuizAttemptRepository attemptRepository,
             ProgressRepository progressRepository,
             UserService userService) {
         this.lessonRepository = lessonRepository;
+        this.classroomRepository = classroomRepository;
         this.attemptRepository = attemptRepository;
         this.progressRepository = progressRepository;
         this.userService = userService;
@@ -50,19 +54,22 @@ public class TeacherPerformanceService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only teachers can view class performance");
         }
 
-        List<Lesson> lessons = lessonRepository.findByTeacherId(teacher.getId());
-        Map<Long, Classroom> classrooms = new LinkedHashMap<>();
-        for (Lesson lesson : lessons) {
-            classrooms.putIfAbsent(lesson.getClassroom().getId(), lesson.getClassroom());
-        }
-
-        if (classrooms.isEmpty()) {
+        List<Classroom> ownedClassrooms = classroomRepository.findByOwnerId(teacher.getId());
+        if (ownedClassrooms.isEmpty()) {
             return new TeacherPerformanceResponse(0, 0, 0, 0, 0, 0, List.of());
         }
 
+        Map<Long, Classroom> classrooms = new LinkedHashMap<>();
+        for (Classroom classroom : ownedClassrooms) {
+            classrooms.put(classroom.getId(), classroom);
+        }
+        List<Lesson> lessons = lessonRepository.findByClassroomIdIn(new ArrayList<>(classrooms.keySet()));
         List<Long> lessonIds = lessons.stream().map(Lesson::getId).toList();
         Map<Long, Map<Long, List<QuizAttempt>>> attemptsByClassAndStudent = new LinkedHashMap<>();
-        for (QuizAttempt attempt : attemptRepository.findLearnerSubmissionsForLessons(lessonIds)) {
+        List<QuizAttempt> lessonAttempts = lessonIds.isEmpty()
+                ? List.of()
+                : attemptRepository.findLearnerSubmissionsForLessons(lessonIds);
+        for (QuizAttempt attempt : lessonAttempts) {
             Long classroomId = attempt.getQuiz().getLesson().getClassroom().getId();
             attemptsByClassAndStudent
                     .computeIfAbsent(classroomId, ignored -> new LinkedHashMap<>())
@@ -71,7 +78,10 @@ public class TeacherPerformanceService {
         }
 
         Map<Long, Map<Long, List<Progress>>> progressByClassAndStudent = new LinkedHashMap<>();
-        for (Progress progress : progressRepository.findByLessonIdIn(lessonIds)) {
+        List<Progress> lessonProgress = lessonIds.isEmpty()
+                ? List.of()
+                : progressRepository.findByLessonIdIn(lessonIds);
+        for (Progress progress : lessonProgress) {
             Long classroomId = progress.getLesson().getClassroom().getId();
             progressByClassAndStudent
                     .computeIfAbsent(classroomId, ignored -> new LinkedHashMap<>())

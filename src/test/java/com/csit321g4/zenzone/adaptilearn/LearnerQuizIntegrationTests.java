@@ -172,6 +172,7 @@ class LearnerQuizIntegrationTests {
         classroomFixture.setName("Quiz builder classroom");
         classroomFixture.setSubject("Math");
         classroomFixture.setJoinCode("quiz-builder-test");
+        classroomFixture.setOwner(teacherFixture);
         classroomFixture = classroomRepository.save(classroomFixture);
 
         lessonFixture = new Lesson();
@@ -269,6 +270,9 @@ class LearnerQuizIntegrationTests {
         lessonQuizFixture = createDraftLessonQuiz(teacherSession, "Draft fractions quiz");
 
         MockHttpSession studentSession = registerAndLogin("quiz-reader@example.com", "STUDENT");
+        classroomFixture.setStudents(List.of(
+                userRepository.findByEmailIgnoreCase("quiz-reader@example.com").orElseThrow()));
+        classroomFixture = classroomRepository.save(classroomFixture);
         assertLessonQuizVisibility(studentSession, lessonQuizFixture.getId(), false);
         assertGenericQuizVisibility(studentSession, lessonQuizFixture.getId(), false);
         Question draftQuestion = questionRepository.findByQuizId(lessonQuizFixture.getId()).get(0);
@@ -372,6 +376,9 @@ class LearnerQuizIntegrationTests {
                         .session(teacherSession))
                 .andExpect(status().isOk());
         MockHttpSession studentSession = registerAndLogin("quiz-attempt-student@example.com", "STUDENT");
+        classroomFixture.setStudents(List.of(
+                userRepository.findByEmailIgnoreCase("quiz-attempt-student@example.com").orElseThrow()));
+        classroomFixture = classroomRepository.save(classroomFixture);
         mockMvc.perform(post("/api/learning/lesson-attempts")
                         .with(csrf())
                         .session(studentSession)
@@ -467,6 +474,8 @@ class LearnerQuizIntegrationTests {
         classroomFixture.setName("Lesson quiz classroom");
         classroomFixture.setSubject("Math");
         classroomFixture.setJoinCode("lesson-quiz-test");
+        classroomFixture.setOwner(teacherFixture);
+        classroomFixture.setStudents(List.of(student));
         classroomFixture = classroomRepository.save(classroomFixture);
 
         lessonFixture = new Lesson();
@@ -591,6 +600,7 @@ class LearnerQuizIntegrationTests {
         classroomFixture.setName(name + " classroom");
         classroomFixture.setSubject("Math");
         classroomFixture.setJoinCode(name.toLowerCase() + "-quiz-test");
+        classroomFixture.setOwner(teacherFixture);
         classroomFixture = classroomRepository.save(classroomFixture);
 
         lessonFixture = new Lesson();

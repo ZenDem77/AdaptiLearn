@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/lessons")
@@ -21,28 +22,28 @@ public class LessonController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Lesson create(@Valid @RequestBody LessonRequest request) {
-        return lessonService.create(request);
+    public Lesson create(@Valid @RequestBody LessonRequest request, Principal principal) {
+        return lessonService.create(request, principal.getName());
     }
 
     @GetMapping
-    public List<Lesson> findAll(@RequestParam(required = false) Long teacherId) {
-        return teacherId == null ? lessonService.findAll() : lessonService.findByTeacher(teacherId);
+    public List<Lesson> findAll(Principal principal) {
+        return lessonService.findAll(principal.getName());
     }
 
     @GetMapping("/{id}")
-    public Lesson findById(@PathVariable Long id) {
-        return lessonService.findById(id);
+    public Lesson findById(@PathVariable Long id, Principal principal) {
+        return lessonService.findById(id, principal.getName());
     }
 
     @PutMapping("/{id}")
-    public Lesson update(@PathVariable Long id, @Valid @RequestBody LessonRequest request) {
-        return lessonService.update(id, request);
+    public Lesson update(@PathVariable Long id, @Valid @RequestBody LessonRequest request, Principal principal) {
+        return lessonService.update(id, request, principal.getName());
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
-        lessonService.delete(id);
+    public void delete(@PathVariable Long id, Principal principal) {
+        lessonService.delete(id, principal.getName());
     }
 }

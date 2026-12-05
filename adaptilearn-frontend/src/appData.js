@@ -1,6 +1,7 @@
 export const resources = [
   {
     key: 'users',
+    roles: [],
     label: 'Users',
     singular: 'User',
     description: 'Manage student and teacher accounts.',
@@ -25,6 +26,7 @@ export const resources = [
   },
   {
     key: 'classrooms',
+    roles: ['TEACHER'],
     label: 'Classrooms',
     singular: 'Classroom',
     description: 'Organize learners into subject-based classrooms.',
@@ -44,6 +46,7 @@ export const resources = [
   },
   {
     key: 'lessons',
+    roles: ['TEACHER'],
     label: 'Lessons',
     singular: 'Lesson',
     description: 'Create and update learning materials.',
@@ -57,13 +60,13 @@ export const resources = [
       { key: 'title', label: 'Title', required: true },
       { key: 'description', label: 'Short description', type: 'textarea' },
       { key: 'content', label: 'Lesson content', type: 'textarea', rows: 5 },
-      { key: 'teacherId', label: 'Teacher', type: 'relation', source: 'users', filter: (user) => user.role === 'TEACHER', required: true },
       { key: 'classroomId', label: 'Classroom', type: 'relation', source: 'classrooms', required: true },
     ],
     title: (row) => row.title,
   },
   {
     key: 'quizzes',
+    roles: ['TEACHER'],
     label: 'Quizzes',
     singular: 'Quiz',
     description: 'Create lesson quizzes, edit unpublished drafts, and publish them when they are ready.',
@@ -82,6 +85,7 @@ export const resources = [
   },
   {
     key: 'adaptiveRules',
+    roles: ['TEACHER'],
     label: 'Adaptive rules',
     singular: 'Adaptive rule',
     description: 'Set the skill and score thresholds used to adapt quizzes.',
@@ -100,6 +104,7 @@ export const resources = [
   },
   {
     key: 'questions',
+    roles: ['TEACHER'],
     label: 'Questions',
     singular: 'Question',
     description: 'Write multiple-choice questions and set their difficulty.',
@@ -124,6 +129,7 @@ export const resources = [
   },
   {
     key: 'progress',
+    roles: ['STUDENT'],
     label: 'Progress',
     singular: 'Progress record',
     description: 'Review learner progress by lesson.',
@@ -145,6 +151,7 @@ export const resources = [
   },
   {
     key: 'attempts',
+    roles: ['STUDENT'],
     label: 'Quiz attempts',
     singular: 'Quiz attempt',
     description: 'Review quiz submissions and recorded results.',
@@ -167,6 +174,7 @@ export const resources = [
   },
   {
     key: 'notifications',
+    roles: [],
     label: 'Notifications',
     singular: 'Notification',
     description: 'Manage messages sent to learners and teachers.',
@@ -187,6 +195,10 @@ export const resources = [
     title: (row) => row.message,
   },
 ]
+
+export function resourcesForRole(role) {
+  return resources.filter((resource) => resource.roles.includes(role))
+}
 
 export const EMPTY_RECORDS = []
 

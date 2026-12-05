@@ -9,6 +9,7 @@ import {
   displayValue,
   initialFormValue,
   resources,
+  resourcesForRole,
   valueAtPath,
 } from './appData'
 
@@ -281,6 +282,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
   const [notice, setNotice] = useState('')
   const [questions, setQuestions] = useState([])
   const [quizQuestionDrafts, setQuizQuestionDrafts] = useState([])
+  const visibleResources = useMemo(() => resourcesForRole(currentUser.role), [currentUser.role])
 
   const reportError = useCallback((requestError, showConnectionPage = false) => {
     if (requestError.name === 'BackendConnectionError') {
@@ -297,15 +299,15 @@ function Workspace({ currentUser, logoutError, onLogout }) {
   }, [])
 
   const fetchRecords = useCallback(async () => {
-    const entries = await Promise.all(resources.map(async (resource) => {
-      const endpoint = resource.key === 'progress' && currentUser.role === 'STUDENT'
-        ? `${resource.endpoint}?userId=${encodeURIComponent(currentUser.id)}`
-        : resource.endpoint
-      const data = await request(endpoint)
+    const requestResources = currentUser.role === 'TEACHER'
+      ? [...visibleResources, resources.find((resource) => resource.key === 'users')]
+      : visibleResources
+    const entries = await Promise.all(requestResources.map(async (resource) => {
+      const data = await request(resource.endpoint)
       return [resource.key, data]
     }))
     return Object.fromEntries(entries)
-  }, [currentUser.id, currentUser.role])
+  }, [currentUser.role, visibleResources])
 
   const loadRecords = useCallback(async (showConnectionPageOnFailure = false) => {
     try {
@@ -568,6 +570,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
     <div className="app-shell">
       <Sidebar
         activeKey={activeKey}
+        resources={visibleResources}
         records={records}
         loading={loading}
         showPractice={currentUser.role === 'STUDENT'}
@@ -635,7 +638,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
             ) : (
               <>
                 <TeacherPerformancePanel embedded />
-                <Dashboard records={records} loading={loading} onSelect={(key) => {
+                <Dashboard resources={visibleResources} records={records} loading={loading} onSelect={(key) => {
                   setActiveKey(key)
                   setSearch('')
                   setError('')
@@ -654,7 +657,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
               resource={activeResource}
               rows={visibleRows}
               loading={loading}
-              canManage={currentUser.role === 'TEACHER' || !['quizzes', 'questions', 'attempts'].includes(activeKey)}
+              canManage={currentUser.role === 'TEACHER'}
               search={search}
               onSearchChange={setSearch}
               onAdd={() => openForm()}
@@ -839,7 +842,7 @@ function Workspace({ currentUser, logoutError, onLogout }) {
   )
 }
 
-function Sidebar({ activeKey, records, loading, showPractice, showTeacherPerformance, onOverviewClick, onPracticeClick, onLessonQuizzesClick, onTeacherPerformanceClick, onResourceClick }) {
+function Sidebar({ activeKey, resources, records, loading, showPractice, showTeacherPerformance, onOverviewClick, onPracticeClick, onLessonQuizzesClick, onTeacherPerformanceClick, onResourceClick }) {
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <button className="brand" onClick={onOverviewClick}>
@@ -1010,8 +1013,10 @@ function formatProgressDuration(seconds) {
   return `${remainingSeconds}s`
 }
 
-function Dashboard({ records, loading, onSelect, showPractice, onPractice }) {
+function Dashboard({ resources, records, loading, onSelect, showPractice, onPractice }) {
   const total = resources.reduce((sum, resource) => sum + (records[resource.key]?.length ?? 0), 0)
+  const contentCount = ['lessons', 'quizzes', 'questions']
+    .reduce((sum, key) => sum + (records[key]?.length ?? 0), 0)
   return (
     <>
       <section className="welcome-panel">
@@ -1025,7 +1030,7 @@ function Dashboard({ records, loading, onSelect, showPractice, onPractice }) {
       </section>
       <section className="overview-stats" aria-label="Workspace summary" aria-busy={loading}>
         <article className="stat-card"><span className="stat-icon">01</span><p>Total records</p><strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : total}</strong><small>Across your workspace</small></article>
-        <article className="stat-card"><span className="stat-icon">02</span><p>Learning content</p><strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : (records.lessons?.length ?? 0) + (records.quizzes?.length ?? 0) + (records.questions?.length ?? 0)}</strong><small>Lessons, quizzes, questions</small></article>
+        <article className="stat-card"><span className="stat-icon">02</span><p>Learning content</p><strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : contentCount}</strong><small>Lessons, quizzes, questions</small></article>
         <article className="stat-card"><span className="stat-icon">03</span><p>People</p><strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : records.users?.length ?? 0}</strong><small>Students and teachers</small></article>
       </section>
       <section className="section-heading"><div><p className="eyebrow">QUICK ACCESS</p><h2>Manage your learning data</h2></div></section>
