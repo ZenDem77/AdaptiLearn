@@ -61,7 +61,7 @@ export async function request(path, options = {}) {
     headers,
   })
 
-  if (response.ok && (path === '/users/login' || path === '/auth/logout')) csrfToken = null
+  if (response.ok && (path === '/users/login' || path === '/auth/remembered-login' || path === '/auth/logout')) csrfToken = null
   if (response.status === 204) return null
 
   const payload = await readPayload(response)

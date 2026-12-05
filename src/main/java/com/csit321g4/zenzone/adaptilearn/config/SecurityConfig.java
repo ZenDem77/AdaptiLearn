@@ -72,7 +72,13 @@ public class SecurityConfig {
             .cors(cors -> {})
             .securityContext(context -> context.securityContextRepository(securityContextRepository))
             .authorizeHttpRequests(auth -> auth
-                    .requestMatchers("/api/users/register", "/api/users/login", "/api/auth/csrf").permitAll()
+                    .requestMatchers(
+                            "/api/users/register",
+                            "/api/users/login",
+                            "/api/auth/csrf",
+                            "/api/auth/remembered-accounts").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/auth/remembered-login").permitAll()
+                    .requestMatchers(HttpMethod.DELETE, "/api/auth/remembered-accounts/*").permitAll()
                     .requestMatchers("/api/teacher/**").hasRole("TEACHER")
                     .requestMatchers("/api/learning/**").hasRole("STUDENT")
                     .requestMatchers("/api/classrooms/**", "/api/adaptive-rules/**").hasRole("TEACHER")

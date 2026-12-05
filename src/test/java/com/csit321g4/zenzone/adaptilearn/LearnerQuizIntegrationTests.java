@@ -12,6 +12,7 @@ import com.csit321g4.zenzone.adaptilearn.repository.LessonRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.QuestionRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.QuizAttemptRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.QuizRepository;
+import com.csit321g4.zenzone.adaptilearn.repository.RememberedAccountRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.UserRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -60,6 +61,9 @@ class LearnerQuizIntegrationTests {
     private UserRepository userRepository;
 
     @Autowired
+    private RememberedAccountRepository rememberedAccountRepository;
+
+    @Autowired
     private ClassroomRepository classroomRepository;
 
     @Autowired
@@ -72,12 +76,14 @@ class LearnerQuizIntegrationTests {
 
     @BeforeEach
     void clearLearnerData() {
+        rememberedAccountRepository.deleteAll();
         attemptRepository.deleteAll();
         userRepository.deleteAll();
     }
 
     @AfterEach
     void cleanLessonQuizFixture() {
+        rememberedAccountRepository.deleteAll();
         if (lessonQuizFixture != null) {
             attemptRepository.deleteAll(attemptRepository.findByQuizId(lessonQuizFixture.getId()));
             questionRepository.deleteAll(questionRepository.findByQuizId(lessonQuizFixture.getId()));

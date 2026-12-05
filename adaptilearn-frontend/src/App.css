@@ -1442,6 +1442,18 @@ tbody tr:hover {
   box-shadow: 0 18px 70px rgb(18 42 27 / 9%);
 }
 
+.add-account-card {
+  position: relative;
+  max-height: min(90vh, 820px);
+  overflow-y: auto;
+}
+
+.account-login-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
 .auth-brand {
   display: flex;
   align-items: center;
@@ -1531,6 +1543,72 @@ tbody tr:hover {
   text-align: center;
 }
 
+.remembered-account-list {
+  display: grid;
+  gap: 8px;
+}
+
+.remembered-account-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid #e5eae6;
+  border-radius: 8px;
+}
+
+.remembered-account-row:focus-within,
+.remembered-account-row:hover {
+  border-color: #9dc9aa;
+  background: #f7fbf8;
+}
+
+.remembered-account-choice {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+  padding: 5px 0;
+  border: 0;
+  color: #46534a;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.remembered-account-choice strong {
+  font-size: 12px;
+}
+
+.remembered-account-choice small {
+  overflow: hidden;
+  color: #77827c;
+  font-size: 10px;
+  text-overflow: ellipsis;
+}
+
+.remembered-account-choice:disabled,
+.remembered-account-forget:disabled {
+  cursor: wait;
+}
+
+.remembered-account-forget {
+  flex-shrink: 0;
+  font-size: 10px;
+}
+
+.remembered-account-notice {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.remembered-account-loading {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .auth-welcome .eyebrow {
   margin-bottom: 10px;
 }
@@ -1546,6 +1624,148 @@ tbody tr:hover {
   display: flex;
   align-items: center;
   gap: 14px;
+}
+
+.account-menu {
+  position: relative;
+}
+
+.account-menu-trigger {
+  display: flex;
+  max-width: 220px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  color: #536057;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.account-menu-trigger:hover,
+.account-menu-trigger:focus-visible {
+  background: #f2f5f2;
+}
+
+.account-menu-current {
+  display: block;
+  overflow: hidden;
+  color: #4a554e;
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu-current small {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  color: #89938d;
+  font-size: 9px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.account-menu-dropdown {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 5px);
+  right: 0;
+  display: grid;
+  min-width: 160px;
+  padding: 5px;
+  border: 1px solid #e8ece8;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(18 42 27 / 13%);
+}
+
+.account-menu-dropdown button {
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 5px;
+  color: #46534a;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+
+.account-menu-dropdown button:hover,
+.account-menu-dropdown button:focus-visible {
+  background: #f2f5f2;
+}
+
+.account-dialog-body {
+  display: grid;
+  gap: 14px;
+  padding: 18px 24px;
+}
+
+.account-dialog-body > p {
+  margin: 0;
+  color: #606b65;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.account-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e5eae6;
+  border-radius: 8px;
+  color: #59665d;
+  font-size: 11px;
+}
+
+.account-choice-list {
+  display: grid;
+  max-height: 280px;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.account-choice {
+  display: grid;
+  gap: 3px;
+  padding: 11px 12px;
+  border: 1px solid #e5eae6;
+  border-radius: 8px;
+  color: #46534a;
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+}
+
+.account-choice:hover:not(:disabled),
+.account-choice:focus-visible {
+  border-color: #9dc9aa;
+  background: #f7fbf8;
+}
+
+.account-choice:disabled {
+  cursor: wait;
+}
+
+.account-choice > span {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.account-choice small,
+.account-loading {
+  color: #77827c;
+  font-size: 10px;
+}
+
+.account-dialog .dialog-actions {
+  border-top: 1px solid #edf0ed;
 }
 
 .workspace-user {
@@ -1575,6 +1795,24 @@ tbody tr:hover {
 @media (max-width: 520px) {
   .auth-card {
     padding: 27px 22px;
+  }
+
+  .account-login-close {
+    top: 9px;
+    right: 9px;
+  }
+
+  .account-add-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .account-menu-trigger {
+    max-width: 145px;
+  }
+
+  .workspace-account {
+    gap: 5px;
   }
 
   .auth-brand {
