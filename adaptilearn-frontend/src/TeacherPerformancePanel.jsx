@@ -11,7 +11,7 @@ function statusLabel(status) {
   return 'On track'
 }
 
-export default function TeacherPerformancePanel({ embedded = false }) {
+export default function TeacherPerformancePanel() {
   const [performance, setPerformance] = useState(null)
   const [selectedClassroom, setSelectedClassroom] = useState('all')
   const [loading, setLoading] = useState(true)
@@ -52,14 +52,12 @@ export default function TeacherPerformancePanel({ embedded = false }) {
     : null
   const atRiskCount = students.filter((student) => student.status === 'AT_RISK').length
   const inactiveCount = students.filter((student) => student.status === 'NO_ACTIVITY').length
-  const Heading = embedded ? 'h2' : 'h1'
-
   return (
     <section className="teacher-performance" aria-labelledby="teacher-performance-title" aria-busy={loading}>
       <header className="teacher-performance-heading">
         <div>
           <p className="eyebrow">LEARNER INSIGHTS</p>
-          <Heading id="teacher-performance-title">Class performance</Heading>
+          <h1 id="teacher-performance-title">Class performance</h1>
           <p className="page-description">See quiz results and lesson progress to know who may need extra support.</p>
         </div>
         <label className="performance-filter">
