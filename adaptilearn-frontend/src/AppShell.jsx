@@ -1040,15 +1040,12 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
                 onPractice={() => setActiveKey('practice')}
               />
             ) : (
-              <>
-                <TeacherPerformancePanel embedded />
-                <Dashboard resources={visibleResources} records={records} loading={loading} onSelect={(key) => {
-                  setActiveKey(key)
-                  setSearch('')
-                  setError('')
-                  setNotice('')
-                }} showPractice={false} onPractice={() => setActiveKey('practice')} />
-              </>
+              <Dashboard resources={visibleResources} records={records} loading={loading} onSelect={(key) => {
+                setActiveKey(key)
+                setSearch('')
+                setError('')
+                setNotice('')
+              }} showPractice={false} onPractice={() => setActiveKey('practice')} />
             )
           ) : activeKey === 'teacher-performance' && currentUser.role === 'TEACHER' ? (
             <TeacherPerformancePanel />
