@@ -1,5 +1,6 @@
 package com.csit321g4.zenzone.adaptilearn;
 
+import com.csit321g4.zenzone.adaptilearn.entity.AdaptiveRule;
 import com.csit321g4.zenzone.adaptilearn.entity.Difficulty;
 import com.csit321g4.zenzone.adaptilearn.entity.Classroom;
 import com.csit321g4.zenzone.adaptilearn.entity.Lesson;
@@ -7,6 +8,7 @@ import com.csit321g4.zenzone.adaptilearn.entity.Question;
 import com.csit321g4.zenzone.adaptilearn.entity.Quiz;
 import com.csit321g4.zenzone.adaptilearn.entity.Role;
 import com.csit321g4.zenzone.adaptilearn.entity.User;
+import com.csit321g4.zenzone.adaptilearn.repository.AdaptiveRuleRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.ClassroomRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.LessonRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.QuestionRepository;
@@ -61,6 +63,9 @@ class LearnerQuizIntegrationTests {
     private UserRepository userRepository;
 
     @Autowired
+    private AdaptiveRuleRepository adaptiveRuleRepository;
+
+    @Autowired
     private RememberedAccountRepository rememberedAccountRepository;
 
     @Autowired
@@ -77,6 +82,7 @@ class LearnerQuizIntegrationTests {
     @BeforeEach
     void clearLearnerData() {
         rememberedAccountRepository.deleteAll();
+        adaptiveRuleRepository.deleteAll();
         attemptRepository.deleteAll();
         userRepository.deleteAll();
     }
@@ -84,6 +90,7 @@ class LearnerQuizIntegrationTests {
     @AfterEach
     void cleanLessonQuizFixture() {
         rememberedAccountRepository.deleteAll();
+        adaptiveRuleRepository.deleteAll();
         if (lessonQuizFixture != null) {
             attemptRepository.deleteAll(attemptRepository.findByQuizId(lessonQuizFixture.getId()));
             questionRepository.deleteAll(questionRepository.findByQuizId(lessonQuizFixture.getId()));
@@ -493,6 +500,8 @@ class LearnerQuizIntegrationTests {
         lessonQuizFixture = new Quiz();
         lessonQuizFixture.setTitle("Fraction check");
         lessonQuizFixture.setLesson(lessonFixture);
+        lessonQuizFixture.setLowerScoreThreshold(40.0);
+        lessonQuizFixture.setUpperScoreThreshold(75.0);
         lessonQuizFixture = quizRepository.save(lessonQuizFixture);
 
         Question first = createLessonQuestion("What is 1/2 of 8?", "4");
@@ -522,6 +531,8 @@ class LearnerQuizIntegrationTests {
         assertThat(listedQuiz).isNotNull();
         assertThat(listedQuiz.path("lessonTitle").asText()).isEqualTo("Fractions");
         assertThat(listedQuiz.path("currentDifficulty").asText()).isEqualTo(Difficulty.MEDIUM.name());
+        assertThat(listedQuiz.path("lowerScoreThreshold").asDouble()).isEqualTo(40.0);
+        assertThat(listedQuiz.path("upperScoreThreshold").asDouble()).isEqualTo(75.0);
         assertThat(listedQuiz.path("questionPools").path("MEDIUM").get(0).has("correctAnswer")).isFalse();
 
         String resultJson = mockMvc.perform(post("/api/learning/lesson-attempts")
@@ -543,8 +554,10 @@ class LearnerQuizIntegrationTests {
         assertThat(result.path("totalQuestions").asInt()).isEqualTo(2);
         assertThat(result.path("scorePercent").asDouble()).isEqualTo(50.0);
         assertThat(result.path("completionTimeSeconds").asLong()).isEqualTo(73);
+        assertThat(result.path("lowerScoreThreshold").asDouble()).isEqualTo(40.0);
+        assertThat(result.path("upperScoreThreshold").asDouble()).isEqualTo(75.0);
         assertThat(result.path("completedDifficulty").asText()).isEqualTo(Difficulty.MEDIUM.name());
-        assertThat(result.path("nextDifficulty").asText()).isEqualTo(Difficulty.EASY.name());
+        assertThat(result.path("nextDifficulty").asText()).isEqualTo(Difficulty.MEDIUM.name());
 
         var savedAttempt = attemptRepository.findByQuizId(lessonQuizFixture.getId()).get(0);
         assertThat(savedAttempt.getStudent().getId()).isEqualTo(student.getId());
@@ -558,7 +571,7 @@ class LearnerQuizIntegrationTests {
                 .andReturn()
                 .getResponse()
                 .getContentAsString());
-        assertThat(updatedQuizList.get(0).path("currentDifficulty").asText()).isEqualTo(Difficulty.EASY.name());
+        assertThat(updatedQuizList.get(0).path("currentDifficulty").asText()).isEqualTo(Difficulty.MEDIUM.name());
 
         mockMvc.perform(post("/api/learning/lesson-attempts")
                         .with(csrf())
@@ -566,10 +579,26 @@ class LearnerQuizIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "quizId", lessonQuizFixture.getId(),
-                                "difficulty", Difficulty.MEDIUM,
+                                "difficulty", Difficulty.EASY,
                                 "completionTimeSeconds", 10,
                                 "answers", Map.of(first.getId(), "4", second.getId(), "4")))))
                 .andExpect(status().isConflict());
+
+        String lowScoreResultJson = mockMvc.perform(post("/api/learning/lesson-attempts")
+                        .with(csrf())
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "quizId", lessonQuizFixture.getId(),
+                                "difficulty", Difficulty.MEDIUM,
+                                "completionTimeSeconds", 20,
+                                "answers", Map.of(first.getId(), "", second.getId(), "")))))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(objectMapper.readTree(lowScoreResultJson).path("nextDifficulty").asText())
+                .isEqualTo(Difficulty.EASY.name());
 
         String easyResultJson = mockMvc.perform(post("/api/learning/lesson-attempts")
                         .with(csrf())
@@ -586,6 +615,43 @@ class LearnerQuizIntegrationTests {
                 .getContentAsString();
         assertThat(objectMapper.readTree(easyResultJson).path("nextDifficulty").asText())
                 .isEqualTo(Difficulty.MEDIUM.name());
+    }
+
+    @Test
+    void quizCreationStoresASelectedAdaptiveRuleSnapshot() throws Exception {
+        MockHttpSession teacherSession = registerAndLogin("rule-select-teacher@example.com", "TEACHER");
+        createLessonFixture("rule-select-teacher@example.com", "Rule selection");
+
+        AdaptiveRule rule = new AdaptiveRule();
+        rule.setOwner(teacherFixture);
+        rule.setName("Gentle progression");
+        rule.setMinSkillLevel(45.0);
+        rule.setThresholdScore(85.0);
+        rule = adaptiveRuleRepository.save(rule);
+
+        lessonQuizFixture = createDraftLessonQuiz(teacherSession, "Selected rule quiz", rule.getId());
+
+        assertThat(lessonQuizFixture.getAdaptiveRuleId()).isEqualTo(rule.getId());
+        assertThat(lessonQuizFixture.getAdaptiveRuleName()).isEqualTo("Gentle progression");
+        assertThat(lessonQuizFixture.getLowerScoreThreshold()).isEqualTo(45.0);
+        assertThat(lessonQuizFixture.getUpperScoreThreshold()).isEqualTo(85.0);
+
+        rule.setMinSkillLevel(50.0);
+        rule.setThresholdScore(90.0);
+        adaptiveRuleRepository.save(rule);
+        mockMvc.perform(put("/api/quizzes/{id}", lessonQuizFixture.getId())
+                        .with(csrf())
+                        .session(teacherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Renamed selected rule quiz",
+                                "lessonId", lessonFixture.getId(),
+                                "adaptiveRuleId", rule.getId()))))
+                .andExpect(status().isOk());
+
+        Quiz unchangedSnapshot = quizRepository.findById(lessonQuizFixture.getId()).orElseThrow();
+        assertThat(unchangedSnapshot.getLowerScoreThreshold()).isEqualTo(45.0);
+        assertThat(unchangedSnapshot.getUpperScoreThreshold()).isEqualTo(85.0);
     }
 
     private Question createLessonQuestion(String text, String correctAnswer) {
@@ -617,29 +683,40 @@ class LearnerQuizIntegrationTests {
     }
 
     private Quiz createDraftLessonQuiz(MockHttpSession teacherSession, String title) throws Exception {
+        return createDraftLessonQuiz(teacherSession, title, null);
+    }
+
+    private Quiz createDraftLessonQuiz(
+            MockHttpSession teacherSession,
+            String title,
+            Long adaptiveRuleId) throws Exception {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("title", title);
+        request.put("lessonId", lessonFixture.getId());
+        if (adaptiveRuleId != null) {
+            request.put("adaptiveRuleId", adaptiveRuleId);
+        }
+        request.put("questions", List.of(
+                Map.of(
+                        "text", "What is 1/4 of 12?",
+                        "options", List.of("3", "4"),
+                        "correctAnswer", "3",
+                        "difficulty", Difficulty.EASY),
+                Map.of(
+                        "text", "What is 1/2 of 8?",
+                        "options", List.of("4", "5"),
+                        "correctAnswer", "4",
+                        "difficulty", Difficulty.MEDIUM),
+                Map.of(
+                        "text", "What is 3/4 of 16?",
+                        "options", List.of("12", "10"),
+                        "correctAnswer", "12",
+                        "difficulty", Difficulty.HARD)));
         String response = mockMvc.perform(post("/api/quizzes/with-questions")
                         .with(csrf())
                         .session(teacherSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "title", title,
-                                "lessonId", lessonFixture.getId(),
-                                "questions", List.of(
-                                        Map.of(
-                                                "text", "What is 1/4 of 12?",
-                                                "options", List.of("3", "4"),
-                                                "correctAnswer", "3",
-                                                "difficulty", Difficulty.EASY),
-                                        Map.of(
-                                                "text", "What is 1/2 of 8?",
-                                                "options", List.of("4", "5"),
-                                                "correctAnswer", "4",
-                                                "difficulty", Difficulty.MEDIUM),
-                                        Map.of(
-                                                "text", "What is 3/4 of 16?",
-                                                "options", List.of("12", "10"),
-                                                "correctAnswer", "12",
-                                                "difficulty", Difficulty.HARD))))))
+                        .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse()

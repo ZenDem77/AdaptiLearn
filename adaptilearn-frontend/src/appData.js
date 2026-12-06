@@ -80,6 +80,15 @@ export const resources = [
     fields: [
       { key: 'title', label: 'Title', required: true },
       { key: 'lessonId', label: 'Lesson', type: 'relation', source: 'lessons', required: true },
+      {
+        key: 'adaptiveRuleId',
+        label: 'Adaptive rule',
+        type: 'relation',
+        source: 'adaptiveRules',
+        initialValue: 0,
+        required: true,
+        help: 'The selected rule is saved with this quiz. Deleting a rule switches its quizzes to the default.',
+      },
     ],
     title: (row) => row.title,
   },
@@ -88,19 +97,19 @@ export const resources = [
     roles: ['TEACHER'],
     label: 'Adaptive rules',
     singular: 'Adaptive rule',
-    description: 'Set the skill and score thresholds used to adapt quizzes.',
+    description: 'Create score ranges that recommend a lower, the same, or a harder difficulty for a learner’s next attempt.',
     endpoint: '/adaptive-rules',
     columns: [
-      { key: 'quiz.title', label: 'Quiz' },
-      { key: 'minSkillLevel', label: 'Minimum skill (%)' },
-      { key: 'thresholdScore', label: 'Score threshold (%)' },
+      { key: 'name', label: 'Rule' },
+      { key: 'lowerThreshold', label: 'Below this score: lower (%)' },
+      { key: 'upperThreshold', label: 'Above this score: harder (%)' },
     ],
     fields: [
-      { key: 'quizId', label: 'Quiz', type: 'relation', source: 'quizzes', filter: (quiz) => !quiz.topicKey && !quiz.published, required: true },
-      { key: 'minSkillLevel', label: 'Minimum skill level (%)', type: 'number', min: 0, max: 100, required: true },
-      { key: 'thresholdScore', label: 'Score threshold (%)', type: 'number', min: 0, max: 100, required: true },
+      { key: 'name', label: 'Rule name', required: true },
+      { key: 'lowerThreshold', label: 'Lower cutoff (%)', type: 'number', min: 0, max: 100, step: 0.1, required: true, help: 'Scores below this cutoff move the learner down one difficulty level.' },
+      { key: 'upperThreshold', label: 'Harder cutoff (%)', type: 'number', min: 0, max: 100, step: 0.1, required: true, help: 'Scores above this cutoff move the learner up one difficulty level. Scores between the cutoffs stay at the same level.' },
     ],
-    title: (row) => row.quiz?.title ?? 'Adaptive rule',
+    title: (row) => row.name,
   },
   {
     key: 'questions',
@@ -203,6 +212,7 @@ export function resourcesForRole(role) {
 export const EMPTY_RECORDS = []
 
 export const initialFormValue = (field) => {
+  if (field.initialValue !== undefined) return field.initialValue
   if (field.type === 'checkbox') return false
   if (field.type === 'number') return 0
   if (field.type === 'options') return ''

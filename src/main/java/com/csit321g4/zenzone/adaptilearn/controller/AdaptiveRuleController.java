@@ -1,7 +1,7 @@
 package com.csit321g4.zenzone.adaptilearn.controller;
 
 import com.csit321g4.zenzone.adaptilearn.dto.AdaptiveRuleRequest;
-import com.csit321g4.zenzone.adaptilearn.entity.AdaptiveRule;
+import com.csit321g4.zenzone.adaptilearn.dto.AdaptiveRuleResponse;
 import com.csit321g4.zenzone.adaptilearn.service.AdaptiveRuleService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -30,22 +30,22 @@ public class AdaptiveRuleController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public AdaptiveRule create(@Valid @RequestBody AdaptiveRuleRequest request, Principal principal) {
+    public AdaptiveRuleResponse create(@Valid @RequestBody AdaptiveRuleRequest request, Principal principal) {
         return adaptiveRuleService.create(request, principal.getName());
     }
 
     @GetMapping
-    public List<AdaptiveRule> findAll(Principal principal) {
+    public List<AdaptiveRuleResponse> findAll(Principal principal) {
         return adaptiveRuleService.findAll(principal.getName());
     }
 
     @GetMapping("/{id}")
-    public AdaptiveRule findById(@PathVariable Long id, Principal principal) {
+    public AdaptiveRuleResponse findById(@PathVariable Long id, Principal principal) {
         return adaptiveRuleService.findById(id, principal.getName());
     }
 
     @PutMapping("/{id}")
-    public AdaptiveRule update(
+    public AdaptiveRuleResponse update(
             @PathVariable Long id,
             @Valid @RequestBody AdaptiveRuleRequest request,
             Principal principal) {

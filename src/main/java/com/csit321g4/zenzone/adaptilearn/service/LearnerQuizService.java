@@ -147,7 +147,9 @@ public class LearnerQuizService {
         }
 
         double percent = Math.round(correct * 10000.0 / pool.size()) / 100.0;
-        Difficulty nextDifficulty = availableLessonDifficulty(quiz, adapt(request.difficulty(), percent));
+        Difficulty nextDifficulty = availableLessonDifficulty(
+                quiz,
+                adapt(request.difficulty(), percent, quiz.effectiveLowerScoreThreshold(), quiz.effectiveUpperScoreThreshold()));
         QuizAttempt attempt = new QuizAttempt();
         attempt.setStudent(student);
         attempt.setQuiz(quiz);
@@ -164,6 +166,8 @@ public class LearnerQuizService {
                 pool.size(),
                 percent,
                 request.completionTimeSeconds(),
+                quiz.effectiveLowerScoreThreshold(),
+                quiz.effectiveUpperScoreThreshold(),
                 request.difficulty(),
                 nextDifficulty);
     }
@@ -179,6 +183,8 @@ public class LearnerQuizService {
                 quiz.getLesson().getId(),
                 quiz.getLesson().getTitle(),
                 currentDifficulty,
+                quiz.effectiveLowerScoreThreshold(),
+                quiz.effectiveUpperScoreThreshold(),
                 questionPools(quiz));
     }
 
@@ -186,7 +192,11 @@ public class LearnerQuizService {
         Difficulty recommended = attemptRepository
                 .findFirstByStudentIdAndQuizIdAndLearnerSubmissionTrueOrderBySubmittedAtDescIdDesc(
                         student.getId(), quiz.getId())
-                .map(attempt -> adapt(attempt.getDifficulty(), attempt.getScorePercent()))
+                .map(attempt -> adapt(
+                        attempt.getDifficulty(),
+                        attempt.getScorePercent(),
+                        quiz.effectiveLowerScoreThreshold(),
+                        quiz.effectiveUpperScoreThreshold()))
                 .orElse(Difficulty.MEDIUM);
         return availableLessonDifficulty(quiz, recommended);
     }
@@ -232,10 +242,14 @@ public class LearnerQuizService {
     }
 
     static Difficulty adapt(Difficulty current, double scorePercent) {
-        if (scorePercent < 60) {
+        return adapt(current, scorePercent, 60.0, 80.0);
+    }
+
+    static Difficulty adapt(Difficulty current, double scorePercent, double lowerThreshold, double upperThreshold) {
+        if (scorePercent < lowerThreshold) {
             return current == Difficulty.HARD ? Difficulty.MEDIUM : Difficulty.EASY;
         }
-        if (scorePercent > 80) {
+        if (scorePercent > upperThreshold) {
             return current == Difficulty.EASY ? Difficulty.MEDIUM : Difficulty.HARD;
         }
         return current;

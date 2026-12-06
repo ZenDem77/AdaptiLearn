@@ -7,6 +7,8 @@ public record LearnerLessonQuizAttemptResponse(
         int totalQuestions,
         double scorePercent,
         long completionTimeSeconds,
+        double lowerScoreThreshold,
+        double upperScoreThreshold,
         Difficulty completedDifficulty,
         Difficulty nextDifficulty
 ) {

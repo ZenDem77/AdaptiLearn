@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 
 public record QuizRequest(
         @NotBlank String title,
-        @NotNull Long lessonId
+        @NotNull Long lessonId,
+        Long adaptiveRuleId
 ) {
 }
