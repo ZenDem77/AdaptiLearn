@@ -8,6 +8,7 @@ import com.csit321g4.zenzone.adaptilearn.entity.Quiz;
 import com.csit321g4.zenzone.adaptilearn.entity.QuizAttempt;
 import com.csit321g4.zenzone.adaptilearn.entity.Role;
 import com.csit321g4.zenzone.adaptilearn.entity.User;
+import com.csit321g4.zenzone.adaptilearn.repository.AdaptiveRuleRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.ClassroomRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.LessonRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.ProgressRepository;
@@ -32,6 +33,7 @@ import java.util.Map;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -60,6 +62,9 @@ class AuthorizationIntegrationTests {
     private QuizRepository quizRepository;
 
     @Autowired
+    private AdaptiveRuleRepository adaptiveRuleRepository;
+
+    @Autowired
     private ProgressRepository progressRepository;
 
     @Autowired
@@ -78,6 +83,7 @@ class AuthorizationIntegrationTests {
     @AfterEach
     void cleanFixtures() {
         rememberedAccountRepository.deleteAll();
+        adaptiveRuleRepository.deleteAll();
         attemptRepository.deleteAll(attempts);
         progressRepository.deleteAll(progressRecords);
         quizRepository.deleteAll(quizzes);
@@ -165,15 +171,6 @@ class AuthorizationIntegrationTests {
                         .with(csrf())
                         .session(firstTeacherSession))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(post("/api/adaptive-rules")
-                        .with(csrf())
-                        .session(firstTeacherSession)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "quizId", secondQuiz.getId(),
-                                "minSkillLevel", 60,
-                                "thresholdScore", 70))))
-                .andExpect(status().isNotFound());
         mockMvc.perform(put("/api/lessons/{id}", secondLesson.getId())
                         .with(csrf())
                         .session(firstTeacherSession)
@@ -188,6 +185,103 @@ class AuthorizationIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.classroomCount").value(1))
                 .andExpect(jsonPath("$.classrooms[0].id").value(firstClassroom.getId()));
+    }
+
+    @Test
+    void adaptiveRulesAreTeacherOwnedSnapshotBasedAndDefaultIsReadOnly() throws Exception {
+        MockHttpSession ownerSession = registerAndLogin("rule-owner@example.com", Role.TEACHER);
+        MockHttpSession otherSession = registerAndLogin("rule-other@example.com", Role.TEACHER);
+        User owner = findUser("rule-owner@example.com");
+        Classroom classroom = createClassroom("rule-owner-class", owner, List.of());
+        Lesson lesson = createLesson("Rule owner lesson", owner, classroom);
+        Quiz quiz = createQuiz("Rule owner quiz", lesson);
+
+        mockMvc.perform(post("/api/adaptive-rules")
+                        .with(csrf())
+                        .session(ownerSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Invalid range",
+                                "lowerThreshold", 75,
+                                "upperThreshold", 40))))
+                .andExpect(status().isBadRequest());
+
+        String createdRule = mockMvc.perform(post("/api/adaptive-rules")
+                        .with(csrf())
+                        .session(ownerSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Careful progression",
+                                "lowerThreshold", 40,
+                                "upperThreshold", 75))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.defaultRule").value(false))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long ruleId = objectMapper.readTree(createdRule).path("id").asLong();
+
+        mockMvc.perform(get("/api/adaptive-rules").session(ownerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(0))
+                .andExpect(jsonPath("$[0].defaultRule").value(true));
+        mockMvc.perform(get("/api/adaptive-rules").session(otherSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(put("/api/adaptive-rules/{id}", ruleId)
+                        .with(csrf())
+                        .session(otherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createdRule))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/adaptive-rules/{id}", ruleId)
+                        .with(csrf())
+                        .session(otherSession))
+                .andExpect(status().isNotFound());
+
+        quiz.setAdaptiveRuleId(ruleId);
+        quiz.setAdaptiveRuleName("Careful progression");
+        quiz.setLowerScoreThreshold(40.0);
+        quiz.setUpperScoreThreshold(75.0);
+        quizRepository.save(quiz);
+
+        mockMvc.perform(put("/api/adaptive-rules/{id}", ruleId)
+                        .with(csrf())
+                        .session(ownerSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Updated progression",
+                                "lowerThreshold", 45,
+                                "upperThreshold", 85))))
+                .andExpect(status().isOk());
+        Quiz unchangedSnapshot = quizRepository.findById(quiz.getId()).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(unchangedSnapshot.getLowerScoreThreshold()).isEqualTo(40.0);
+        org.assertj.core.api.Assertions.assertThat(unchangedSnapshot.getUpperScoreThreshold()).isEqualTo(75.0);
+
+        mockMvc.perform(delete("/api/adaptive-rules/{id}", ruleId)
+                        .with(csrf())
+                        .session(ownerSession))
+                .andExpect(status().isNoContent());
+        Quiz defaultedQuiz = quizRepository.findById(quiz.getId()).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(defaultedQuiz.getAdaptiveRuleId()).isZero();
+        org.assertj.core.api.Assertions.assertThat(defaultedQuiz.getAdaptiveRuleName()).isEqualTo("Default rule");
+        org.assertj.core.api.Assertions.assertThat(defaultedQuiz.getLowerScoreThreshold()).isEqualTo(60.0);
+        org.assertj.core.api.Assertions.assertThat(defaultedQuiz.getUpperScoreThreshold()).isEqualTo(80.0);
+
+        mockMvc.perform(put("/api/adaptive-rules/0")
+                        .with(csrf())
+                        .session(ownerSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Cannot change",
+                                "lowerThreshold", 40,
+                                "upperThreshold", 75))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/adaptive-rules/0")
+                        .with(csrf())
+                        .session(ownerSession))
+                .andExpect(status().isForbidden());
     }
 
     private User register(String email, Role role) throws Exception {

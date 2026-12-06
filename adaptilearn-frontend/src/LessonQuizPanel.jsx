@@ -107,9 +107,11 @@ function LessonQuizPanel() {
   }
 
   if (result) {
+    const lowerThreshold = result.lowerScoreThreshold ?? selectedQuiz.lowerScoreThreshold ?? 60
+    const upperThreshold = result.upperScoreThreshold ?? selectedQuiz.upperScoreThreshold ?? 80
     const stayedAtBoundary = result.completedDifficulty === result.nextDifficulty &&
-      ((result.scorePercent < 60 && result.completedDifficulty === 'EASY') ||
-        (result.scorePercent > 80 && result.completedDifficulty === 'HARD'))
+      ((result.scorePercent < lowerThreshold && result.completedDifficulty === 'EASY') ||
+        (result.scorePercent > upperThreshold && result.completedDifficulty === 'HARD'))
     let feedback = 'Your next attempt stays at the same level.'
     if (result.nextDifficulty !== result.completedDifficulty) {
       feedback = `Your next attempt moves to ${difficultyLabels[result.nextDifficulty]} difficulty.`
@@ -127,7 +129,7 @@ function LessonQuizPanel() {
           <p>You got {result.correctCount} of {result.totalQuestions} questions correct.</p>
           <p>Completion time: {result.completionTimeSeconds} seconds.</p>
           <h2>{feedback}</h2>
-          <p className="practice-muted">Scores below 60% move down a level. Scores above 80% move up. Scores from 60% through 80% stay at the same level.</p>
+          <p className="practice-muted">Scores below {lowerThreshold}% move down a level. Scores above {upperThreshold}% move up. Scores from {lowerThreshold}% through {upperThreshold}% stay at the same level.</p>
           <div className="practice-actions">
             <button type="button" className="button button-primary" onClick={() => {
               const nextDifficulty = result.nextDifficulty
@@ -135,7 +137,9 @@ function LessonQuizPanel() {
               setSelectedQuiz((current) => ({ ...current, currentDifficulty: nextDifficulty }))
               startAttempt(nextDifficulty)
             }}>
-              Try {difficultyLabels[result.nextDifficulty]} level
+              {result.nextDifficulty === result.completedDifficulty
+                ? 'Try the same level again'
+                : `Try ${difficultyLabels[result.nextDifficulty]} level`}
             </button>
             <button type="button" className="button button-quiet" onClick={() => {
               setSelectedQuiz(null)

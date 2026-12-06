@@ -11,6 +11,8 @@ public record LearnerLessonQuizResponse(
         Long lessonId,
         String lessonTitle,
         Difficulty currentDifficulty,
+        double lowerScoreThreshold,
+        double upperScoreThreshold,
         Map<Difficulty, List<LearnerQuestionResponse>> questionPools
 ) {
 }

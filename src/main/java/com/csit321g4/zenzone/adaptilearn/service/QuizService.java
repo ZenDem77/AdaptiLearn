@@ -5,6 +5,7 @@ import com.csit321g4.zenzone.adaptilearn.dto.QuizEditQuestionRequest;
 import com.csit321g4.zenzone.adaptilearn.dto.QuizEditRequest;
 import com.csit321g4.zenzone.adaptilearn.dto.QuizQuestionRequest;
 import com.csit321g4.zenzone.adaptilearn.dto.QuizRequest;
+import com.csit321g4.zenzone.adaptilearn.dto.AdaptiveRuleSnapshot;
 import com.csit321g4.zenzone.adaptilearn.entity.Difficulty;
 import com.csit321g4.zenzone.adaptilearn.entity.Lesson;
 import com.csit321g4.zenzone.adaptilearn.entity.Question;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class QuizService {
@@ -30,17 +32,20 @@ public class QuizService {
     private final QuizAttemptRepository attemptRepository;
     private final LessonService lessonService;
     private final ResourceAuthorizationService authorizationService;
+    private final AdaptiveRuleService adaptiveRuleService;
 
     public QuizService(QuizRepository quizRepository,
                        QuestionRepository questionRepository,
                        QuizAttemptRepository attemptRepository,
                        LessonService lessonService,
-                       ResourceAuthorizationService authorizationService) {
+                       ResourceAuthorizationService authorizationService,
+                       AdaptiveRuleService adaptiveRuleService) {
         this.quizRepository = quizRepository;
         this.questionRepository = questionRepository;
         this.attemptRepository = attemptRepository;
         this.lessonService = lessonService;
         this.authorizationService = authorizationService;
+        this.adaptiveRuleService = adaptiveRuleService;
     }
 
     @Transactional
@@ -63,6 +68,7 @@ public class QuizService {
         Quiz quiz = new Quiz();
         quiz.setTitle(request.title());
         quiz.setLesson(lessonService.findById(request.lessonId(), email));
+        applyAdaptiveRule(quiz, request.adaptiveRuleId(), email);
         quiz.setPublished(false);
         quiz = quizRepository.save(quiz);
 
@@ -212,6 +218,10 @@ public class QuizService {
 
         quiz.setTitle(request.title());
         quiz.setLesson(lesson);
+        if (request.adaptiveRuleId() != null
+                && !Objects.equals(request.adaptiveRuleId(), quiz.getAdaptiveRuleId())) {
+            applyAdaptiveRule(quiz, request.adaptiveRuleId(), email);
+        }
         quizRepository.save(quiz);
         questionRepository.deleteAll(remainingQuestions.values());
         questionRepository.saveAll(updatedQuestions);
@@ -229,6 +239,18 @@ public class QuizService {
         Lesson lesson = lessonService.findById(request.lessonId(), email);
         quiz.setTitle(request.title());
         quiz.setLesson(lesson);
+        if (request.adaptiveRuleId() != null
+                && !Objects.equals(request.adaptiveRuleId(), quiz.getAdaptiveRuleId())) {
+            applyAdaptiveRule(quiz, request.adaptiveRuleId(), email);
+        }
+    }
+
+    private void applyAdaptiveRule(Quiz quiz, Long adaptiveRuleId, String email) {
+        AdaptiveRuleSnapshot snapshot = adaptiveRuleService.snapshotForQuiz(adaptiveRuleId, email);
+        quiz.setAdaptiveRuleId(snapshot.id());
+        quiz.setAdaptiveRuleName(snapshot.name());
+        quiz.setLowerScoreThreshold(snapshot.lowerThreshold());
+        quiz.setUpperScoreThreshold(snapshot.upperThreshold());
     }
 
     private void validateQuestionChoices(List<String> options, String correctAnswer) {

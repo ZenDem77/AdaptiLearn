@@ -813,6 +813,10 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
   const saveRecord = async (event) => {
     event.preventDefault()
     setError('')
+    if (activeKey === 'adaptiveRules' && Number(form.lowerThreshold) >= Number(form.upperThreshold)) {
+      setError('The lower cutoff must be less than the harder cutoff.')
+      return
+    }
     let quizQuestions
     if (activeKey === 'quizzes') {
       quizQuestions = quizQuestionDrafts.map((question) => {
@@ -882,7 +886,10 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
   }
 
   const deleteRecord = async (row) => {
-    if (!window.confirm(`Delete "${activeResource.title(row)}"? This action cannot be undone.`)) return
+    const deleteMessage = activeKey === 'adaptiveRules'
+      ? `Delete "${activeResource.title(row)}"? Quizzes using this rule will switch to the default rule.`
+      : `Delete "${activeResource.title(row)}"? This action cannot be undone.`
+    if (!window.confirm(deleteMessage)) return
     setError('')
     setNotice('')
     try {
@@ -913,6 +920,9 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
     )
 
   const canEditRow = (resource, row) => {
+    if (resource.key === 'adaptiveRules') {
+      return !row.defaultRule
+    }
     if (resource.key === 'quizzes') {
       return !row.topicKey && !row.published && !hasStudentAttempt(row.id)
     }
@@ -923,6 +933,9 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
   }
 
   const canDeleteRow = (resource, row) => {
+    if (resource.key === 'adaptiveRules') {
+      return !row.defaultRule
+    }
     if (resource.key === 'quizzes') {
       return !row.topicKey && !hasStudentAttempt(row.id)
     }
@@ -1558,6 +1571,7 @@ function ResourcePanel({
                           <button className="text-button danger-text" onClick={() => onDelete(row)} aria-label={`Delete ${resource.title(row)}`}>Delete</button>
                         )}
                         {resource.key === 'quizzes' && Boolean(row.topicKey) && <span className="row-action-note">Premade</span>}
+                        {resource.key === 'adaptiveRules' && row.defaultRule && <span className="row-action-note">Built-in (read-only)</span>}
                         {resource.key === 'quizzes' && !row.topicKey && hasStudentAttempt(row.id) && <span className="row-action-note">Locked after attempt</span>}
                         {resource.key === 'questions' && !canEditRow(row) && (
                           <span className="row-action-note">
@@ -1632,7 +1646,7 @@ function FormField({ field, value, options, questions, onChange, onAnswerChange 
   } else if (field.type === 'textarea') {
     control = <textarea id={fieldId} value={value ?? ''} rows={field.rows ?? 3} required={required} onChange={(event) => onChange(event.target.value)} />
   } else {
-    control = <input id={fieldId} type={field.type ?? 'text'} value={value ?? ''} min={field.min} max={field.max} required={required} onChange={(event) => onChange(event.target.value)} />
+    control = <input id={fieldId} type={field.type ?? 'text'} value={value ?? ''} min={field.min} max={field.max} step={field.step} required={required} onChange={(event) => onChange(event.target.value)} />
   }
 
   return (

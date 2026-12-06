@@ -32,10 +32,26 @@ public class Quiz {
 
     private Boolean published = true;
 
+    private Long adaptiveRuleId;
+
+    private String adaptiveRuleName;
+
+    private Double lowerScoreThreshold;
+
+    private Double upperScoreThreshold;
+
     private LocalDateTime createdAt;
 
     @PrePersist
     void onCreate() {
         createdAt = LocalDateTime.now();
+    }
+
+    public double effectiveLowerScoreThreshold() {
+        return lowerScoreThreshold == null ? 60.0 : lowerScoreThreshold;
+    }
+
+    public double effectiveUpperScoreThreshold() {
+        return upperScoreThreshold == null ? 80.0 : upperScoreThreshold;
     }
 }
