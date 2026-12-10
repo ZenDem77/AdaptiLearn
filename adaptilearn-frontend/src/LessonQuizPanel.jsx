@@ -25,6 +25,9 @@ function LessonQuizPanel({ onProgressUpdated }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selectedLessonFilter, setSelectedLessonFilter] = useState('ALL')
+  const [selectedLesson, setSelectedLesson] = useState(null)
+  const [lessonLoading, setLessonLoading] = useState(false)
+  const [lessonDocumentUrl, setLessonDocumentUrl] = useState('')
   const [selectedQuiz, setSelectedQuiz] = useState(null)
   const [difficulty, setDifficulty] = useState('MEDIUM')
   const [questions, setQuestions] = useState([])
@@ -48,7 +51,42 @@ function LessonQuizPanel({ onProgressUpdated }) {
     return () => { cancelled = true }
   }, [])
 
+  useEffect(() => {
+    if (!lessonDocumentUrl) return undefined
+    return () => URL.revokeObjectURL(lessonDocumentUrl)
+  }, [lessonDocumentUrl])
+
+  const openLesson = async (lessonId) => {
+    setLessonLoading(true)
+    setSelectedLesson(null)
+    setLessonDocumentUrl('')
+    setSelectedQuiz(null)
+    setQuestions([])
+    setResult(null)
+    setError('')
+    try {
+      const lesson = await request(`/lessons/${lessonId}`)
+      setSelectedLesson(lesson)
+      if (lesson.documentFileName) {
+        const documentBlob = await request(`/lessons/${lessonId}/document`, { responseType: 'blob' })
+        setLessonDocumentUrl(URL.createObjectURL(documentBlob))
+      }
+    } catch (loadError) {
+      setError(loadError.message)
+    } finally {
+      setLessonLoading(false)
+    }
+  }
+
+  const closeLesson = () => {
+    setSelectedLesson(null)
+    setLessonDocumentUrl('')
+    setError('')
+  }
+
   const openQuiz = (quiz) => {
+    setSelectedLesson(null)
+    setLessonDocumentUrl('')
     setSelectedQuiz(quiz)
     setDifficulty(quiz.currentDifficulty ?? 'MEDIUM')
     setResult(null)
@@ -120,12 +158,60 @@ function LessonQuizPanel({ onProgressUpdated }) {
     return <p className="practice-status" role="status">Loading lesson quizzes...</p>
   }
 
+  if (lessonLoading) {
+    return <p className="practice-status" role="status">Loading lesson materials...</p>
+  }
+
   if (error && quizzes.length === 0) {
     return (
       <section className="practice-page">
         <p className="eyebrow">LESSON PRACTICE</p>
         <h1>Practice your lessons</h1>
         <div className="alert alert-error" role="alert">{error}</div>
+      </section>
+    )
+  }
+
+  if (selectedLesson) {
+    const hasLessonMaterials = Boolean(selectedLesson.content || selectedLesson.documentFileName)
+    return (
+      <section className="practice-page lesson-reader">
+        <div className="practice-heading">
+          <div>
+            <p className="eyebrow">LESSON MATERIAL</p>
+            <h1>{selectedLesson.title}</h1>
+            {selectedLesson.description && <p className="practice-muted">{selectedLesson.description}</p>}
+          </div>
+          <button type="button" className="button button-quiet" onClick={closeLesson}>Back to lessons</button>
+        </div>
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
+        {!hasLessonMaterials ? (
+          <p className="practice-muted">No written content or PDF has been added to this lesson yet.</p>
+        ) : (
+          <>
+            {selectedLesson.content && (
+              <article className="lesson-reader-content">
+                <h2>Lesson notes</h2>
+                <p>{selectedLesson.content}</p>
+              </article>
+            )}
+            {selectedLesson.documentFileName && (
+              <section className="lesson-reader-document" aria-labelledby="lesson-document-title">
+                <div className="lesson-reader-document-heading">
+                  <h2 id="lesson-document-title">{selectedLesson.documentFileName}</h2>
+                  {lessonDocumentUrl && (
+                    <a className="button button-secondary" href={lessonDocumentUrl} download={selectedLesson.documentFileName}>
+                      Download PDF
+                    </a>
+                  )}
+                </div>
+                {lessonDocumentUrl
+                  ? <iframe className="lesson-pdf-preview" src={lessonDocumentUrl} title={`PDF preview: ${selectedLesson.documentFileName}`} />
+                  : <p className="practice-muted">The PDF preview is unavailable. Go back and reopen this lesson to try again.</p>}
+              </section>
+            )}
+          </>
+        )}
       </section>
     )
   }
@@ -284,9 +370,14 @@ function LessonQuizPanel({ onProgressUpdated }) {
                 <article className="practice-topic-card" key={quiz.id}>
                   <h3>{quiz.title}</h3>
                   <p>{Object.values(quiz.questionPools).reduce((total, pool) => total + pool.length, 0)} questions across all levels.</p>
-                  <button type="button" className="button button-secondary" onClick={() => openQuiz(quiz)}>
-                    Open lesson quiz
-                  </button>
+                  <div className="practice-topic-actions">
+                    <button type="button" className="button button-quiet" onClick={() => openLesson(quiz.lessonId)}>
+                      View lesson
+                    </button>
+                    <button type="button" className="button button-secondary" onClick={() => openQuiz(quiz)}>
+                      Open lesson quiz
+                    </button>
+                  </div>
                 </article>
               ))}
             </div>

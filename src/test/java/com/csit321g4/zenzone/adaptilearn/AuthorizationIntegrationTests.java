@@ -8,6 +8,7 @@ import com.csit321g4.zenzone.adaptilearn.entity.Quiz;
 import com.csit321g4.zenzone.adaptilearn.entity.QuizAttempt;
 import com.csit321g4.zenzone.adaptilearn.entity.Role;
 import com.csit321g4.zenzone.adaptilearn.entity.User;
+import com.csit321g4.zenzone.adaptilearn.service.LessonDocumentStorageService;
 import com.csit321g4.zenzone.adaptilearn.repository.AdaptiveRuleRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.ClassroomRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.LessonRepository;
@@ -24,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -36,6 +38,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -73,15 +77,21 @@ class AuthorizationIntegrationTests {
     @Autowired
     private RememberedAccountRepository rememberedAccountRepository;
 
+    @Autowired
+    private LessonDocumentStorageService lessonDocumentStorageService;
+
     private final List<User> users = new ArrayList<>();
     private final List<Classroom> classrooms = new ArrayList<>();
     private final List<Lesson> lessons = new ArrayList<>();
     private final List<Quiz> quizzes = new ArrayList<>();
     private final List<Progress> progressRecords = new ArrayList<>();
     private final List<QuizAttempt> attempts = new ArrayList<>();
+    private final List<String> storedDocumentKeys = new ArrayList<>();
 
     @AfterEach
     void cleanFixtures() {
+        storedDocumentKeys.forEach(lessonDocumentStorageService::delete);
+        storedDocumentKeys.clear();
         rememberedAccountRepository.deleteAll();
         adaptiveRuleRepository.deleteAll();
         attemptRepository.deleteAll(attempts);
@@ -185,6 +195,96 @@ class AuthorizationIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.classroomCount").value(1))
                 .andExpect(jsonPath("$.classrooms[0].id").value(firstClassroom.getId()));
+    }
+
+    @Test
+    void lessonPdfUploadAndDownloadAreLimitedToTheLessonClassroom() throws Exception {
+        MockHttpSession teacherSession = registerAndLogin("pdf-owner@example.com", Role.TEACHER);
+        MockHttpSession studentSession = registerAndLogin("pdf-student@example.com", Role.STUDENT);
+        MockHttpSession outsideStudentSession = registerAndLogin("pdf-outside@example.com", Role.STUDENT);
+        User teacher = findUser("pdf-owner@example.com");
+        User student = findUser("pdf-student@example.com");
+        Classroom classroom = createClassroom("pdf-classroom", teacher, List.of(student));
+        byte[] pdf = "%PDF-1.7\nlesson material".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        MockMultipartFile lessonPart = new MockMultipartFile(
+                "lesson",
+                "lesson.json",
+                MediaType.APPLICATION_JSON_VALUE,
+                objectMapper.writeValueAsBytes(Map.of(
+                        "title", "PDF lesson",
+                        "description", "Lesson with a PDF",
+                        "content", "Optional text notes",
+                        "classroomId", classroom.getId())));
+        MockMultipartFile documentPart = new MockMultipartFile(
+                "document",
+                "lesson.pdf",
+                MediaType.APPLICATION_PDF_VALUE,
+                pdf);
+
+        MvcResult createResult = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart("/api/lessons")
+                        .file(lessonPart)
+                        .file(documentPart)
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.documentFileName").value("lesson.pdf"))
+                .andExpect(jsonPath("$.documentStorageKey").doesNotExist())
+                .andReturn();
+        long lessonId = objectMapper.readTree(createResult.getResponse().getContentAsString()).path("id").asLong();
+        Lesson savedLesson = lessonRepository.findById(lessonId).orElseThrow();
+        lessons.add(savedLesson);
+        storedDocumentKeys.add(savedLesson.getDocumentStorageKey());
+
+        mockMvc.perform(get("/api/lessons/{id}/document", lessonId).session(studentSession))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("inline")))
+                .andExpect(content().bytes(pdf));
+        mockMvc.perform(get("/api/lessons/{id}/document", lessonId)
+                        .param("download", "true")
+                        .session(teacherSession))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")));
+        mockMvc.perform(get("/api/lessons/{id}/document", lessonId).session(outsideStudentSession))
+                .andExpect(status().isNotFound());
+
+        MockMultipartFile updatedLessonPart = new MockMultipartFile(
+                "lesson",
+                "lesson.json",
+                MediaType.APPLICATION_JSON_VALUE,
+                objectMapper.writeValueAsBytes(Map.of(
+                        "title", "Updated PDF lesson",
+                        "description", "Lesson with a PDF",
+                        "content", "Updated text notes",
+                        "classroomId", classroom.getId())));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart("/api/lessons/{id}", lessonId)
+                        .file(updatedLessonPart)
+                        .param("removeDocument", "false")
+                        .with(request -> {
+                            request.setMethod("PUT");
+                            return request;
+                        })
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentFileName").value("lesson.pdf"));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart("/api/lessons/{id}", lessonId)
+                        .file(updatedLessonPart)
+                        .param("removeDocument", "true")
+                        .with(request -> {
+                            request.setMethod("PUT");
+                            return request;
+                        })
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentFileName").value(org.hamcrest.Matchers.nullValue()));
+        mockMvc.perform(get("/api/lessons/{id}/document", lessonId).session(studentSession))
+                .andExpect(status().isNotFound());
     }
 
     @Test

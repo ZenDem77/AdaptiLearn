@@ -1084,6 +1084,39 @@ tbody tr:hover {
   gap: 6px;
 }
 
+.lesson-document-upload {
+  display: grid;
+  gap: 9px;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  background: var(--surface-soft);
+}
+
+.lesson-document-upload input[type='file'] {
+  width: 100%;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lesson-document-current,
+.lesson-document-selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.lesson-document-current .text-button,
+.lesson-document-selected .text-button {
+  flex: 0 0 auto;
+}
+
 .form-field > label {
   color: #39443d;
   font-size: 10px;
@@ -2229,6 +2262,55 @@ tbody tr:hover {
   font-size: 17px;
 }
 
+.lesson-reader-content,
+.lesson-reader-document {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--white);
+}
+
+.lesson-reader-content {
+  margin-bottom: 16px;
+}
+
+.lesson-reader-content h2,
+.lesson-reader-document-heading h2 {
+  margin-bottom: 12px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.lesson-reader-content p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lesson-reader-document-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.lesson-reader-document-heading h2 {
+  margin: 0;
+}
+
+.lesson-pdf-preview {
+  display: block;
+  width: 100%;
+  min-height: 68vh;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-soft);
+}
+
 @media (max-width: 800px) {
   .practice-topic-grid {
     grid-template-columns: 1fr;
@@ -2299,6 +2381,11 @@ tbody tr:hover {
 
   .practice-heading {
     display: block;
+  }
+
+  .lesson-reader-document-heading {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .practice-heading > .button {

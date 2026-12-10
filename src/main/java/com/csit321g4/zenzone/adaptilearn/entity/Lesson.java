@@ -1,5 +1,6 @@
 package com.csit321g4.zenzone.adaptilearn.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
@@ -28,6 +29,16 @@ public class Lesson {
 
     @Column(columnDefinition = "TEXT")
     private String content;
+
+    @JsonIgnore
+    @Column(name = "document_storage_key", length = 36)
+    private String documentStorageKey;
+
+    @Column(name = "document_file_name", length = 255)
+    private String documentFileName;
+
+    @Column(name = "document_size_bytes")
+    private Long documentSizeBytes;
 
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "teacher_id", nullable = false)

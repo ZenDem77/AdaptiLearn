@@ -74,6 +74,8 @@ Classrooms accept `studentIds` to enroll students. Lessons require `teacherId` a
 
 Questions may be filtered with `quizId` and `difficulty`; lessons, quizzes, progress, attempts, and notifications support their corresponding owner/parent query parameters. Student question-list responses omit correct answers; teachers retain the answer key in the management API.
 
+Lessons keep their existing optional text content and can also have one optional PDF attachment. Teachers can replace or remove an attachment when editing a lesson. PDFs are limited to 3 MiB and stored privately under `./data/lesson-files` by default; set `LESSON_STORAGE_DIRECTORY` to use another persistent directory. Students can open lesson materials from a lesson quiz card, read any text content, preview the PDF, or download it. PDFs are served as provided; the application does not extract text or run OCR. `GET /api/lessons/{id}/document` serves the PDF inline; add `?download=true` for an attachment download. Both lesson details and PDF access are limited to the owning teacher or students enrolled in the lesson's classroom.
+
 Student quiz endpoints:
 
 - `GET /api/learning/quizzes` returns the three premade quizzes, question pools without answer keys, and each student's current tier.

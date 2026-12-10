@@ -711,6 +711,9 @@ function Workspace({ currentUser, logoutError, theme, onToggleTheme, onLogout, o
   const [questions, setQuestions] = useState([])
   const [quizQuestionDrafts, setQuizQuestionDrafts] = useState([])
   const [quizDifficultyTab, setQuizDifficultyTab] = useState('EASY')
+  const [lessonPdfFile, setLessonPdfFile] = useState(null)
+  const [removeLessonPdf, setRemoveLessonPdf] = useState(false)
+  const [lessonPdfInputKey, setLessonPdfInputKey] = useState(0)
   const visibleResources = useMemo(() => resourcesForRole(currentUser.role), [currentUser.role])
 
   const reportError = useCallback((requestError, showConnectionPage = false) => {
@@ -790,6 +793,9 @@ function Workspace({ currentUser, logoutError, theme, onToggleTheme, onLogout, o
   const openForm = async (row = null) => {
     setError('')
     setNotice('')
+    setLessonPdfFile(null)
+    setRemoveLessonPdf(false)
+    setLessonPdfInputKey((current) => current + 1)
     if (activeKey === 'quizzes') setQuizDifficultyTab('EASY')
     setQuizQuestionDrafts(activeKey === 'quizzes' && !row ? [newQuizQuestionDraft('EASY')] : [])
     const values = Object.fromEntries(activeResource.fields.map((field) => {
@@ -838,7 +844,12 @@ function Workspace({ currentUser, logoutError, theme, onToggleTheme, onLogout, o
     setModal(row ? { mode: 'edit', row } : { mode: 'create' })
   }
 
-  const closeForm = () => setModal(null)
+  const closeForm = () => {
+    setModal(null)
+    setLessonPdfFile(null)
+    setRemoveLessonPdf(false)
+    setLessonPdfInputKey((current) => current + 1)
+  }
 
   const saveRecord = async (event) => {
     event.preventDefault()
@@ -850,6 +861,16 @@ function Workspace({ currentUser, logoutError, theme, onToggleTheme, onLogout, o
     if (activeKey === 'adaptiveRules' && Number(form.lowerThreshold) >= Number(form.upperThreshold)) {
       setError('The lower cutoff must be less than the harder cutoff.')
       return
+    }
+    if (activeKey === 'lessons' && lessonPdfFile) {
+      if (!lessonPdfFile.name.toLowerCase().endsWith('.pdf')) {
+        setError('Choose a PDF file for the lesson.')
+        return
+      }
+      if (lessonPdfFile.size > 3 * 1024 * 1024) {
+        setError('Lesson PDFs must be 3 MB or smaller.')
+        return
+      }
     }
     let quizQuestions
     if (activeKey === 'quizzes') {
@@ -905,11 +926,22 @@ function Workspace({ currentUser, logoutError, theme, onToggleTheme, onLogout, o
         : modal.mode === 'edit'
           ? `${activeResource.endpoint}/${modal.row.id}`
           : activeResource.createEndpoint ?? activeResource.endpoint
+      let requestBody = JSON.stringify(payload)
+      if (activeKey === 'lessons') {
+        const lessonFormData = new FormData()
+        lessonFormData.append('lesson', new Blob([JSON.stringify(payload)], { type: 'application/json' }))
+        if (lessonPdfFile) lessonFormData.append('document', lessonPdfFile)
+        if (removeLessonPdf) lessonFormData.append('removeDocument', 'true')
+        requestBody = lessonFormData
+      }
       await request(url, {
         method: modal.mode === 'edit' ? 'PUT' : 'POST',
-        body: JSON.stringify(payload),
+        body: requestBody,
       })
       setModal(null)
+      setLessonPdfFile(null)
+      setRemoveLessonPdf(false)
+      setLessonPdfInputKey((current) => current + 1)
       setNotice(`${activeResource.singular} ${modal.mode === 'edit' ? 'updated' : 'created'}.`)
       await refreshRecords()
     } catch (saveError) {
@@ -1195,6 +1227,61 @@ function Workspace({ currentUser, logoutError, theme, onToggleTheme, onLogout, o
                     onAnswerChange={(questionId, answer) => setForm((current) => ({ ...current, answers: { ...current.answers, [questionId]: answer } }))}
                   />
                 ))}
+                {activeKey === 'lessons' && (
+                  <section className="lesson-document-upload" aria-labelledby="lesson-pdf-label">
+                    <div className="form-field">
+                      <label id="lesson-pdf-label" htmlFor="lesson-pdf">Lesson PDF (optional)</label>
+                      <small id="lesson-pdf-help">Upload a PDF up to 3 MB. Students can preview and download it.</small>
+                      <input
+                        key={lessonPdfInputKey}
+                        id="lesson-pdf"
+                        type="file"
+                        accept=".pdf,application/pdf"
+                        aria-describedby="lesson-pdf-help"
+                        onChange={(event) => {
+                          setLessonPdfFile(event.target.files?.[0] ?? null)
+                          if (event.target.files?.[0]) setRemoveLessonPdf(false)
+                        }}
+                      />
+                    </div>
+                    {lessonPdfFile && (
+                      <div className="lesson-document-selected">
+                        <span>
+                          Selected: {lessonPdfFile.name}
+                          {modal.mode === 'edit' && modal.row.documentFileName && ' (will replace the current PDF)'}
+                        </span>
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            setLessonPdfFile(null)
+                            setLessonPdfInputKey((current) => current + 1)
+                          }}
+                        >
+                          Clear selection
+                        </button>
+                      </div>
+                    )}
+                    {modal.mode === 'edit' && modal.row.documentFileName && !lessonPdfFile && !removeLessonPdf && (
+                      <div className="lesson-document-current">
+                        <span>Current PDF: {modal.row.documentFileName}</span>
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setRemoveLessonPdf(true)}
+                        >
+                          Remove current PDF
+                        </button>
+                      </div>
+                    )}
+                    {removeLessonPdf && (
+                      <div className="lesson-document-selected">
+                        <span>The current PDF will be removed when you save.</span>
+                        <button type="button" className="text-button" onClick={() => setRemoveLessonPdf(false)}>Undo</button>
+                      </div>
+                    )}
+                  </section>
+                )}
                 {activeKey === 'quizzes' && (
                   <section className="quiz-question-builder" aria-labelledby="quiz-question-builder-title">
                     <div className="quiz-question-builder-heading">

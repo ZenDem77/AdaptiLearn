@@ -40,8 +40,10 @@ function responseError(response, payload, path) {
 
 export async function request(path, options = {}) {
   const method = (options.method ?? 'GET').toUpperCase()
+  const { responseType, ...fetchOptions } = options
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
   const headers = {
-    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...options.headers,
   }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
@@ -55,7 +57,7 @@ export async function request(path, options = {}) {
   }
 
   const response = await fetchApi(`${API_BASE}${path}`, {
-    ...options,
+    ...fetchOptions,
     method,
     credentials: 'include',
     headers,
@@ -64,7 +66,9 @@ export async function request(path, options = {}) {
   if (response.ok && (path === '/users/login' || path === '/auth/remembered-login' || path === '/auth/logout')) csrfToken = null
   if (response.status === 204) return null
 
-  const payload = await readPayload(response)
+  const payload = response.ok && responseType === 'blob'
+    ? await response.blob()
+    : await readPayload(response)
 
   if (!response.ok) throw responseError(response, payload, path)
 
