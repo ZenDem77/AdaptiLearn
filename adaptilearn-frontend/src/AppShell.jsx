@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import './App.css'
 import { request } from './api'
@@ -14,10 +14,20 @@ import {
   valueAtPath,
 } from './appData'
 
+const THEME_STORAGE_KEY = 'adaptilearn-theme'
+
 function AppShell() {
   const [currentUser, setCurrentUser] = useState(undefined)
   const [authError, setAuthError] = useState('')
   const [showWorkspace, setShowWorkspace] = useState(false)
+  const [theme, setTheme] = useState(() => (
+    window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light'
+  ))
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme)
+  }, [theme])
 
   useEffect(() => {
     let cancelled = false
@@ -67,7 +77,9 @@ function AppShell() {
     )
   }
 
-  return <Workspace key={currentUser.id} currentUser={currentUser} logoutError={authError} onLogout={logout} onAccountChanged={(user) => {
+  return <Workspace key={currentUser.id} currentUser={currentUser} logoutError={authError} theme={theme} onToggleTheme={() => {
+    setTheme((currentTheme) => currentTheme === 'dark' ? 'light' : 'dark')
+  }} onLogout={logout} onAccountChanged={(user) => {
     setCurrentUser(user)
     setAuthError('')
   }} />
@@ -684,7 +696,7 @@ const quizDifficultyLabels = {
   HARD: 'Challenge',
 }
 
-function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
+function Workspace({ currentUser, logoutError, theme, onToggleTheme, onLogout, onAccountChanged }) {
   const [records, setRecords] = useState({})
   const [activeKey, setActiveKey] = useState('dashboard')
   const [search, setSearch] = useState('')
@@ -1083,6 +1095,24 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
           <div className="workspace-account">
             <span className="connection-indicator"><i aria-hidden="true" />Signed in</span>
             <AccountMenu currentUser={currentUser} onAccountChanged={onAccountChanged} onLogout={onLogout} />
+            <button
+              type="button"
+              className="theme-toggle"
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              onClick={onToggleTheme}
+            >
+              {theme === 'dark' ? (
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+                </svg>
+              ) : (
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z" />
+                </svg>
+              )}
+            </button>
           </div>
         </header>
 
@@ -1380,7 +1410,7 @@ function Sidebar({ activeKey, resources, records, loading, showPractice, showTea
         )
       })}
       <div className="sidebar-footer">
-        <span className="avatar">ZG</span>
+        <img className="avatar" src="/zenzone-logo.png" alt="" />
         <span><strong>ZenZone</strong><small>Learning workspace</small></span>
       </div>
     </aside>
