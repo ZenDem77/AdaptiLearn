@@ -102,8 +102,8 @@
 }
 
 .nav-item.active .nav-icon {
-  color: var(--green);
-  background: #d9eee4;
+  color: #143b30;
+  background: #cbe8d6;
 }
 
 .nav-count {
@@ -172,8 +172,10 @@
   display: grid;
   width: 34px;
   height: 34px;
+  flex: 0 0 34px;
   place-items: center;
   border-radius: 50%;
+  object-fit: cover;
   color: #356450;
   background: #e4efe8;
   font-size: 11px;
@@ -1739,6 +1741,34 @@ tbody tr:hover {
   gap: 14px;
 }
 
+.theme-toggle {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: #53615a;
+  background: var(--white);
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.theme-toggle:hover {
+  background: #f2f5f2;
+}
+
+.theme-toggle svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
 .account-menu {
   position: relative;
 }
@@ -2469,4 +2499,345 @@ tbody tr:hover {
     padding: 15px;
   }
 
+}
+
+html[data-theme='dark'] body,
+html[data-theme='dark'] .app-shell {
+  background: var(--canvas);
+}
+
+html[data-theme='dark'] * {
+  color: var(--ink);
+}
+
+html[data-theme='dark'] .sidebar,
+html[data-theme='dark'] .topbar,
+html[data-theme='dark'] .stat-card,
+html[data-theme='dark'] .resource-card,
+html[data-theme='dark'] .panel,
+html[data-theme='dark'] .form-dialog,
+html[data-theme='dark'] .connection-error-content,
+html[data-theme='dark'] .quiz-question-draft,
+html[data-theme='dark'] .quiz-difficulty-tab.is-active,
+html[data-theme='dark'] .practice-topic-card,
+html[data-theme='dark'] .practice-start-card,
+html[data-theme='dark'] .practice-result,
+html[data-theme='dark'] .practice-question,
+html[data-theme='dark'] .performance-stat,
+html[data-theme='dark'] .auth-card,
+html[data-theme='dark'] .account-menu-dropdown,
+html[data-theme='dark'] .account-choice,
+html[data-theme='dark'] .account-add-row,
+html[data-theme='dark'] .student-progress-list {
+  background-color: var(--white);
+}
+
+html[data-theme='dark'] .welcome-panel,
+html[data-theme='dark'] .search-box,
+html[data-theme='dark'] .form-dialog,
+html[data-theme='dark'] .dialog-heading,
+html[data-theme='dark'] .quiz-difficulty-tabs,
+html[data-theme='dark'] .quiz-difficulty-tab.is-active,
+html[data-theme='dark'] .quiz-empty-level,
+html[data-theme='dark'] .quiz-question-draft,
+html[data-theme='dark'] .form-field input:not([type='checkbox']),
+html[data-theme='dark'] .form-field select,
+html[data-theme='dark'] .form-field textarea,
+html[data-theme='dark'] .answer-list,
+html[data-theme='dark'] .dialog-actions,
+html[data-theme='dark'] th,
+html[data-theme='dark'] td,
+html[data-theme='dark'] .performance-class-heading,
+html[data-theme='dark'] .performance-note,
+html[data-theme='dark'] .auth-form input,
+html[data-theme='dark'] .auth-form select,
+html[data-theme='dark'] .remembered-account-row,
+html[data-theme='dark'] .account-menu-dropdown,
+html[data-theme='dark'] .account-add-row,
+html[data-theme='dark'] .account-choice,
+html[data-theme='dark'] .performance-filter select,
+html[data-theme='dark'] .practice-filter select,
+html[data-theme='dark'] .practice-options label,
+html[data-theme='dark'] .student-progress-table-head {
+  border-color: var(--line);
+}
+
+html[data-theme='dark'] .button-primary,
+html[data-theme='dark'] .quiz-difficulty-tab {
+  border-color: transparent;
+}
+
+html[data-theme='dark'] .button-secondary,
+html[data-theme='dark'] .button-quiet,
+html[data-theme='dark'] .theme-toggle {
+  border-color: var(--line);
+}
+
+html[data-theme='dark'] .topbar {
+  background-color: rgb(27 37 32 / 92%);
+}
+
+html[data-theme='dark'] .welcome-panel {
+  background: linear-gradient(110deg, #1d3026 0%, #1b2b23 55%, #20372a 100%);
+}
+
+html[data-theme='dark'] .welcome-art {
+  background: rgb(27 37 32 / 45%);
+}
+
+html[data-theme='dark'] .welcome-art span,
+html[data-theme='dark'] .button-secondary,
+html[data-theme='dark'] .button-quiet,
+html[data-theme='dark'] .theme-toggle {
+  background: var(--white);
+}
+
+html[data-theme='dark'] .auth-page {
+  background: radial-gradient(ellipse at top, #1a2a21 0, var(--canvas) 58%);
+}
+
+html[data-theme='dark'] .nav-item:hover,
+html[data-theme='dark'] .account-menu-trigger:hover,
+html[data-theme='dark'] .account-menu-trigger:focus-visible,
+html[data-theme='dark'] .account-menu-dropdown button:hover,
+html[data-theme='dark'] .account-menu-dropdown button:focus-visible,
+html[data-theme='dark'] .account-choice:hover:not(:disabled),
+html[data-theme='dark'] .account-choice:focus-visible,
+html[data-theme='dark'] .remembered-account-row:hover,
+html[data-theme='dark'] .remembered-account-row:focus-within,
+html[data-theme='dark'] .button-quiet:hover,
+html[data-theme='dark'] .button-secondary:hover,
+html[data-theme='dark'] .theme-toggle:hover,
+html[data-theme='dark'] tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+html[data-theme='dark'] .nav-item.active,
+html[data-theme='dark'] .nav-icon,
+html[data-theme='dark'] .stat-icon,
+html[data-theme='dark'] .empty-icon,
+html[data-theme='dark'] .quiz-difficulty-count,
+html[data-theme='dark'] .student-progress-meter-track {
+  background: var(--green-soft);
+}
+
+html[data-theme='dark'] .nav-icon,
+html[data-theme='dark'] .stat-icon,
+html[data-theme='dark'] .empty-icon,
+html[data-theme='dark'] .resource-icon,
+html[data-theme='dark'] .resource-icon-1,
+html[data-theme='dark'] .resource-icon-2,
+html[data-theme='dark'] .resource-icon-3 {
+  color: var(--green-dark);
+}
+
+html[data-theme='dark'] .resource-icon,
+html[data-theme='dark'] .resource-icon-1,
+html[data-theme='dark'] .resource-icon-2,
+html[data-theme='dark'] .resource-icon-3 {
+  background: var(--surface-soft);
+}
+
+html[data-theme='dark'] .quiz-difficulty-tabs,
+html[data-theme='dark'] .quiz-empty-level,
+html[data-theme='dark'] .answer-list,
+html[data-theme='dark'] th,
+html[data-theme='dark'] .student-progress-table-head,
+html[data-theme='dark'] .close-button,
+html[data-theme='dark'] .search-box,
+html[data-theme='dark'] .skeleton {
+  background-color: var(--surface-soft);
+}
+
+html[data-theme='dark'] .skeleton {
+  background-image: linear-gradient(90deg, #222d27 0%, #303d35 50%, #222d27 100%);
+}
+
+html[data-theme='dark'] .quiz-difficulty-tab:hover,
+html[data-theme='dark'] .practice-options label:has(input:checked) {
+  background: var(--surface-hover);
+}
+
+html[data-theme='dark'] .form-field input:not([type='checkbox']),
+html[data-theme='dark'] .form-field select,
+html[data-theme='dark'] .form-field textarea,
+html[data-theme='dark'] .answer-item select,
+html[data-theme='dark'] .auth-form input,
+html[data-theme='dark'] .auth-form select,
+html[data-theme='dark'] .performance-filter select,
+html[data-theme='dark'] .practice-filter select,
+html[data-theme='dark'] .search-box input {
+  color: var(--ink);
+  background: var(--surface-soft);
+}
+
+html[data-theme='dark'] input::placeholder,
+html[data-theme='dark'] textarea::placeholder {
+  color: var(--text-subtle);
+}
+
+html[data-theme='dark'] .button-primary {
+  color: #fff;
+}
+
+html[data-theme='dark'] .button-secondary,
+html[data-theme='dark'] .text-button,
+html[data-theme='dark'] .eyebrow,
+html[data-theme='dark'] .nav-item.active,
+html[data-theme='dark'] .nav-item.active .nav-icon,
+html[data-theme='dark'] .practice-question legend span,
+html[data-theme='dark'] .practice-result-score,
+html[data-theme='dark'] .student-progress-meter-track span {
+  color: var(--green-dark);
+}
+
+html[data-theme='dark'] .nav-item.active .nav-icon {
+  color: #173b2a;
+  background: #9cdbb5;
+}
+
+html[data-theme='dark'] .alert-error,
+html[data-theme='dark'] .quiz-difficulty-warning,
+html[data-theme='dark'] .performance-status-at-risk,
+html[data-theme='dark'] .danger-text,
+html[data-theme='dark'] .performance-class-alert,
+html[data-theme='dark'] .auth-form .field-error,
+html[data-theme='dark'] .required-mark {
+  color: var(--danger-text);
+}
+
+html[data-theme='dark'] .alert-error,
+html[data-theme='dark'] .quiz-difficulty-warning,
+html[data-theme='dark'] .performance-status-at-risk {
+  background: var(--danger-surface);
+}
+
+html[data-theme='dark'] .alert-success,
+html[data-theme='dark'] .performance-status {
+  color: var(--success-text);
+  background: var(--success-surface);
+}
+
+html[data-theme='dark'] .difficulty-easy {
+  color: #a6dfb9;
+  background: #20392c;
+}
+
+html[data-theme='dark'] .difficulty-medium,
+html[data-theme='dark'] .performance-status-no-activity {
+  color: #e6ca82;
+  background: #3a3220;
+}
+
+html[data-theme='dark'] .difficulty-hard {
+  color: #ffb4a9;
+  background: #402823;
+}
+
+html[data-theme='dark'] .breadcrumb,
+html[data-theme='dark'] .connection-indicator,
+html[data-theme='dark'] .nav-label,
+html[data-theme='dark'] .nav-count,
+html[data-theme='dark'] .page-description,
+html[data-theme='dark'] .welcome-panel > div:first-child > p:last-child,
+html[data-theme='dark'] .stat-card p,
+html[data-theme='dark'] .stat-card small,
+html[data-theme='dark'] .resource-card-copy small,
+html[data-theme='dark'] .resource-arrow,
+html[data-theme='dark'] .resource-total,
+html[data-theme='dark'] .panel-toolbar p,
+html[data-theme='dark'] .search-box,
+html[data-theme='dark'] .search-box input::placeholder,
+html[data-theme='dark'] th,
+html[data-theme='dark'] td,
+html[data-theme='dark'] .row-action-note,
+html[data-theme='dark'] .form-field > small,
+html[data-theme='dark'] .field-note,
+html[data-theme='dark'] .quiz-question-builder-heading p,
+html[data-theme='dark'] .quiz-empty-level,
+html[data-theme='dark'] .quiz-difficulty-tab,
+html[data-theme='dark'] .quiz-difficulty-count,
+html[data-theme='dark'] .practice-muted,
+html[data-theme='dark'] .practice-intro,
+html[data-theme='dark'] .practice-topic-card p,
+html[data-theme='dark'] .practice-lesson-heading > span,
+html[data-theme='dark'] .practice-filter span,
+html[data-theme='dark'] .practice-question-meta,
+html[data-theme='dark'] .practice-result > p,
+html[data-theme='dark'] .practice-disclaimer,
+html[data-theme='dark'] .performance-filter,
+html[data-theme='dark'] .performance-stat > span,
+html[data-theme='dark'] .performance-stat small,
+html[data-theme='dark'] .performance-message,
+html[data-theme='dark'] .performance-class-heading p,
+html[data-theme='dark'] .performance-note,
+html[data-theme='dark'] .performance-table td:first-child small,
+html[data-theme='dark'] .auth-description,
+html[data-theme='dark'] .auth-form label,
+html[data-theme='dark'] .remembered-account-choice small,
+html[data-theme='dark'] .remembered-account-notice,
+html[data-theme='dark'] .remembered-account-loading,
+html[data-theme='dark'] .account-menu-current small,
+html[data-theme='dark'] .account-dialog-body > p,
+html[data-theme='dark'] .account-choice small,
+html[data-theme='dark'] .account-loading,
+html[data-theme='dark'] .workspace-user small,
+html[data-theme='dark'] .student-progress-table-head,
+html[data-theme='dark'] .student-progress-meter-label small,
+html[data-theme='dark'] .student-progress-empty {
+  color: var(--muted);
+}
+
+html[data-theme='dark'] .performance-status-at-risk {
+  color: var(--danger-text);
+}
+
+html[data-theme='dark'] .account-menu-trigger {
+  color: var(--ink);
+}
+
+html[data-theme='dark'] .account-menu-dropdown button {
+  color: var(--ink);
+  background: transparent;
+}
+
+html[data-theme='dark'] .account-menu-dropdown button:hover,
+html[data-theme='dark'] .account-menu-dropdown button:focus-visible {
+  background: var(--surface-hover);
+}
+
+html[data-theme='dark'] .practice-options label {
+  background: var(--white);
+}
+
+html[data-theme='dark'] .modal-backdrop {
+  background: rgb(0 0 0 / 62%);
+}
+
+html[data-theme='dark'] .connection-indicator i {
+  box-shadow: 0 0 0 3px #20392c;
+}
+
+html[data-theme='dark'] .resource-card:hover,
+html[data-theme='dark'] .remembered-account-row:hover,
+html[data-theme='dark'] .remembered-account-row:focus-within,
+html[data-theme='dark'] .account-choice:hover:not(:disabled),
+html[data-theme='dark'] .account-choice:focus-visible,
+html[data-theme='dark'] .practice-options label:has(input:checked) {
+  border-color: #5b9874;
+}
+
+html[data-theme='dark'] .alert-error,
+html[data-theme='dark'] .quiz-difficulty-warning,
+html[data-theme='dark'] .performance-status-at-risk {
+  border-color: #75463e;
+}
+
+html[data-theme='dark'] .alert-success,
+html[data-theme='dark'] .performance-status {
+  border-color: #3a6046;
+}
+
+html[data-theme='dark'] .performance-row-at-risk {
+  background: #2d211d;
 }
