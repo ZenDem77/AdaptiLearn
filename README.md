@@ -54,7 +54,7 @@ $env:DATABASE_PASSWORD = "<your-local-mysql-password>"
 .\mvnw.cmd spring-boot:run
 ```
 
-The schema is managed with Hibernate `ddl-auto=update`; use migrations before production deployment.
+The schema is managed with Hibernate `ddl-auto=update`; use migrations before production deployment. On startup, the legacy `progress` table is renamed to `student_lesson_skill_progress` without dropping its rows. If both tables exist and the new table already contains data, startup stops rather than discard either table.
 
 ## API resources
 
@@ -80,8 +80,9 @@ Student quiz endpoints:
 - `POST /api/learning/attempts` scores a student's selected 10 questions and records the result. The authenticated student identity is used; clients cannot choose another student's ID.
 - `GET /api/learning/lesson-quizzes` returns quizzes linked to lessons, with question pools that omit answer keys.
 - `POST /api/learning/lesson-attempts` scores all questions at the selected difficulty and records the attempt's score and completion time for the authenticated student and linked lesson.
+- `GET /api/learning/lesson-progress` returns each accessible lesson's progress across its published quizzes. Each quiz has three level milestones; passing a level uses the quiz's lower adaptive threshold, and the highest passed level is retained across retakes. Passing Growing or Challenge on the first attempt also credits the lower levels.
 
-Teacher-created lesson quizzes must include at least one Foundation, Growing, and Challenge question before they can be created, edited, or published. They are saved as unpublished drafts and remain hidden from students until published from the teacher's Quizzes actions. Teachers must unpublish a quiz before editing its questions, choices, or correct answers. Once a student has submitted an attempt, a published quiz cannot be unpublished, and the quiz or its questions can no longer be edited or deleted. Existing lesson quizzes remain published. Premade quizzes cannot be edited, published, unpublished, or deleted.
+Teacher-created lesson quizzes must include an adaptive rule and at least one Foundation, Growing, and Challenge question before they can be created, edited, or published. They are saved as unpublished drafts and remain hidden from students until published from the teacher's Quizzes actions. Teachers must unpublish a quiz before editing its questions, choices, or correct answers. Once a student has submitted an attempt, a published quiz cannot be unpublished, and the quiz or its questions can no longer be edited or deleted. Existing lesson quizzes remain published. Premade quizzes cannot be edited, published, unpublished, or deleted.
 
 Question, quiz, and generic attempt create/update/delete endpoints are teacher-only. Custom quizzes continue to use the lesson relationship; premade quizzes are available without teacher-created lessons.
 

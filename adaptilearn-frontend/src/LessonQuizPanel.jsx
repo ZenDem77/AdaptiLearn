@@ -16,7 +16,7 @@ function shuffled(items) {
   return result
 }
 
-function LessonQuizPanel() {
+function LessonQuizPanel({ onProgressUpdated }) {
   const [quizzes, setQuizzes] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -85,6 +85,7 @@ function LessonQuizPanel() {
         }),
       })
       setResult(response)
+      onProgressUpdated()
     } catch (submitError) {
       setError(submitError.message)
     } finally {

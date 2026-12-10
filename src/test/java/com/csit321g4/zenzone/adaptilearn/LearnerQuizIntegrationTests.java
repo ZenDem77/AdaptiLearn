@@ -6,6 +6,7 @@ import com.csit321g4.zenzone.adaptilearn.entity.Classroom;
 import com.csit321g4.zenzone.adaptilearn.entity.Lesson;
 import com.csit321g4.zenzone.adaptilearn.entity.Question;
 import com.csit321g4.zenzone.adaptilearn.entity.Quiz;
+import com.csit321g4.zenzone.adaptilearn.entity.QuizAttempt;
 import com.csit321g4.zenzone.adaptilearn.entity.Role;
 import com.csit321g4.zenzone.adaptilearn.entity.User;
 import com.csit321g4.zenzone.adaptilearn.repository.AdaptiveRuleRepository;
@@ -75,6 +76,7 @@ class LearnerQuizIntegrationTests {
     private LessonRepository lessonRepository;
 
     private Quiz lessonQuizFixture;
+    private Quiz additionalLessonQuizFixture;
     private Lesson lessonFixture;
     private Classroom classroomFixture;
     private User teacherFixture;
@@ -91,6 +93,11 @@ class LearnerQuizIntegrationTests {
     void cleanLessonQuizFixture() {
         rememberedAccountRepository.deleteAll();
         adaptiveRuleRepository.deleteAll();
+        if (additionalLessonQuizFixture != null) {
+            attemptRepository.deleteAll(attemptRepository.findByQuizId(additionalLessonQuizFixture.getId()));
+            quizRepository.delete(additionalLessonQuizFixture);
+            additionalLessonQuizFixture = null;
+        }
         if (lessonQuizFixture != null) {
             attemptRepository.deleteAll(attemptRepository.findByQuizId(lessonQuizFixture.getId()));
             questionRepository.deleteAll(questionRepository.findByQuizId(lessonQuizFixture.getId()));
@@ -201,6 +208,7 @@ class LearnerQuizIntegrationTests {
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "title", "Fractions check",
                                 "lessonId", lessonFixture.getId(),
+                                "adaptiveRuleId", 0,
                                 "questions", List.of(
                                         Map.of(
                                                 "text", "What is 1/2 of 8?",
@@ -618,6 +626,56 @@ class LearnerQuizIntegrationTests {
     }
 
     @Test
+    void lessonProgressAggregatesHighestPassedDifficultyAcrossLessonQuizzes() throws Exception {
+        MockHttpSession studentSession = registerAndLogin("lesson-progress-student@example.com", "STUDENT");
+        User student = userRepository.findByEmailIgnoreCase("lesson-progress-student@example.com").orElseThrow();
+        registerAndLogin("lesson-progress-teacher@example.com", "TEACHER");
+        createLessonFixture("lesson-progress-teacher@example.com", "Lesson progress");
+        classroomFixture.setStudents(List.of(student));
+        classroomFixture = classroomRepository.save(classroomFixture);
+
+        lessonQuizFixture = new Quiz();
+        lessonQuizFixture.setTitle("Fractions");
+        lessonQuizFixture.setLesson(lessonFixture);
+        lessonQuizFixture.setLowerScoreThreshold(60.0);
+        lessonQuizFixture.setPublished(true);
+        lessonQuizFixture = quizRepository.save(lessonQuizFixture);
+
+        additionalLessonQuizFixture = new Quiz();
+        additionalLessonQuizFixture.setTitle("Decimals");
+        additionalLessonQuizFixture.setLesson(lessonFixture);
+        additionalLessonQuizFixture.setPublished(true);
+        additionalLessonQuizFixture = quizRepository.save(additionalLessonQuizFixture);
+
+        JsonNode progress = fetchLessonProgress(studentSession).get(0);
+        assertThat(progress.path("completedLevels").asInt()).isZero();
+        assertThat(progress.path("totalLevels").asInt()).isEqualTo(6);
+        assertThat(progress.path("progressPercent").asDouble()).isZero();
+
+        saveLearnerAttempt(student, lessonQuizFixture, Difficulty.MEDIUM, 60.0);
+        progress = fetchLessonProgress(studentSession).get(0);
+        assertThat(progress.path("completedLevels").asInt()).isEqualTo(2);
+        assertThat(progress.path("progressPercent").asDouble()).isEqualTo(33.33);
+
+        saveLearnerAttempt(student, lessonQuizFixture, Difficulty.EASY, 0.0);
+        saveLearnerAttempt(student, lessonQuizFixture, Difficulty.MEDIUM, 20.0);
+        progress = fetchLessonProgress(studentSession).get(0);
+        assertThat(progress.path("completedLevels").asInt()).isEqualTo(2);
+
+        saveLearnerAttempt(student, lessonQuizFixture, Difficulty.HARD, 60.0);
+        saveLearnerAttempt(student, additionalLessonQuizFixture, Difficulty.EASY, 60.0);
+        progress = fetchLessonProgress(studentSession).get(0);
+        assertThat(progress.path("completedLevels").asInt()).isEqualTo(4);
+        assertThat(progress.path("progressPercent").asDouble()).isEqualTo(66.67);
+
+        saveLearnerAttempt(student, additionalLessonQuizFixture, Difficulty.EASY, 0.0);
+        saveLearnerAttempt(student, additionalLessonQuizFixture, Difficulty.HARD, 20.0);
+        progress = fetchLessonProgress(studentSession).get(0);
+        assertThat(progress.path("completedLevels").asInt()).isEqualTo(4);
+        assertThat(progress.path("progressPercent").asDouble()).isEqualTo(66.67);
+    }
+
+    @Test
     void quizCreationStoresASelectedAdaptiveRuleSnapshot() throws Exception {
         MockHttpSession teacherSession = registerAndLogin("rule-select-teacher@example.com", "TEACHER");
         createLessonFixture("rule-select-teacher@example.com", "Rule selection");
@@ -652,6 +710,31 @@ class LearnerQuizIntegrationTests {
         Quiz unchangedSnapshot = quizRepository.findById(lessonQuizFixture.getId()).orElseThrow();
         assertThat(unchangedSnapshot.getLowerScoreThreshold()).isEqualTo(45.0);
         assertThat(unchangedSnapshot.getUpperScoreThreshold()).isEqualTo(85.0);
+    }
+
+    @Test
+    void lessonQuizCreationRequiresAnAdaptiveRule() throws Exception {
+        MockHttpSession teacherSession = registerAndLogin("required-rule-teacher@example.com", "TEACHER");
+        createLessonFixture("required-rule-teacher@example.com", "Required rule");
+
+        List<Map<String, Object>> questions = List.of(
+                Map.of("text", "Easy", "options", List.of("1", "2"), "correctAnswer", "1",
+                        "difficulty", Difficulty.EASY),
+                Map.of("text", "Medium", "options", List.of("1", "2"), "correctAnswer", "1",
+                        "difficulty", Difficulty.MEDIUM),
+                Map.of("text", "Hard", "options", List.of("1", "2"), "correctAnswer", "1",
+                        "difficulty", Difficulty.HARD));
+
+        mockMvc.perform(post("/api/quizzes/with-questions")
+                        .with(csrf())
+                        .session(teacherSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Missing rule quiz",
+                                "lessonId", lessonFixture.getId(),
+                                "questions", questions))))
+                .andExpect(status().isBadRequest());
+        assertThat(quizRepository.findByLessonId(lessonFixture.getId())).isEmpty();
     }
 
     private Question createLessonQuestion(String text, String correctAnswer) {
@@ -693,9 +776,7 @@ class LearnerQuizIntegrationTests {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("title", title);
         request.put("lessonId", lessonFixture.getId());
-        if (adaptiveRuleId != null) {
-            request.put("adaptiveRuleId", adaptiveRuleId);
-        }
+        request.put("adaptiveRuleId", adaptiveRuleId == null ? 0L : adaptiveRuleId);
         request.put("questions", List.of(
                 Map.of(
                         "text", "What is 1/4 of 12?",
@@ -722,6 +803,25 @@ class LearnerQuizIntegrationTests {
                 .getResponse()
                 .getContentAsString();
         return objectMapper.readValue(response, Quiz.class);
+    }
+
+    private JsonNode fetchLessonProgress(MockHttpSession session) throws Exception {
+        String response = mockMvc.perform(get("/api/learning/lesson-progress").session(session))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return objectMapper.readTree(response);
+    }
+
+    private void saveLearnerAttempt(User student, Quiz quiz, Difficulty difficulty, double scorePercent) {
+        QuizAttempt attempt = new QuizAttempt();
+        attempt.setStudent(student);
+        attempt.setQuiz(quiz);
+        attempt.setDifficulty(difficulty);
+        attempt.setScorePercent(scorePercent);
+        attempt.setLearnerSubmission(true);
+        attemptRepository.save(attempt);
     }
 
     private String editQuizRequest(Question question, Quiz quiz, String questionText, boolean addQuestion)

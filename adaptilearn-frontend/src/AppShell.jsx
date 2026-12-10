@@ -449,7 +449,17 @@ function AccountMenu({ currentUser, onAccountChanged, onLogout }) {
     setLoading(true)
     setError('')
     try {
-      setAccounts(await request('/auth/accounts'))
+      const [sessionAccounts, rememberedAccounts] = await Promise.all([
+        request('/auth/accounts'),
+        request('/auth/remembered-accounts'),
+      ])
+      const sessionAccountIds = new Set(sessionAccounts.map(({ id }) => id))
+      setAccounts([
+        ...sessionAccounts,
+        ...rememberedAccounts
+          .filter(({ id }) => !sessionAccountIds.has(id))
+          .map((account) => ({ ...account, remembered: true })),
+      ])
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -471,9 +481,10 @@ function AccountMenu({ currentUser, onAccountChanged, onLogout }) {
     setSwitchingEmail(account.email)
     setError('')
     try {
-      const user = await request('/auth/switch', {
+      const rememberedAccount = account.remembered
+      const user = await request(rememberedAccount ? '/auth/remembered-login' : '/auth/switch', {
         method: 'POST',
-        body: JSON.stringify({ email: account.email }),
+        body: JSON.stringify(rememberedAccount ? { userId: account.id } : { email: account.email }),
       })
       setAccountDialogOpen(false)
       onAccountChanged(user)
@@ -522,13 +533,13 @@ function AccountMenu({ currentUser, onAccountChanged, onLogout }) {
           <section className="form-dialog account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-dialog-title">
             <header className="dialog-heading">
               <div>
-                <p className="eyebrow">SIGNED-IN ACCOUNTS</p>
+                <p className="eyebrow">ACCOUNTS ON THIS BROWSER</p>
                 <h2 id="account-dialog-title">Switch account</h2>
               </div>
               <button type="button" className="close-button" aria-label="Close" onClick={() => setAccountDialogOpen(false)}>×</button>
             </header>
             <div className="account-dialog-body">
-              <p>Choose an account that has signed in during this session.</p>
+              <p>Choose an account signed in during this session or saved on this browser.</p>
               <div className="account-add-row">
                 <span>Have another account?</span>
                 <button type="button" className="button button-quiet" onClick={beginAddAccount}>Add account</button>
@@ -711,6 +722,9 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
       const data = await request(resource.endpoint)
       return [resource.key, data]
     }))
+    if (currentUser.role === 'STUDENT') {
+      entries.push(['lessonQuizProgress', await request('/learning/lesson-progress')])
+    }
     return Object.fromEntries(entries)
   }, [currentUser.role, visibleResources])
 
@@ -813,6 +827,10 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
   const saveRecord = async (event) => {
     event.preventDefault()
     setError('')
+    if (activeKey === 'quizzes' && (form.adaptiveRuleId === '' || form.adaptiveRuleId == null)) {
+      setError('Choose an adaptive rule before saving the quiz.')
+      return
+    }
     if (activeKey === 'adaptiveRules' && Number(form.lowerThreshold) >= Number(form.upperThreshold)) {
       setError('The lower cutoff must be less than the harder cutoff.')
       return
@@ -1042,7 +1060,7 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
           )}
           {notice && <div className="alert alert-success" role="status">{notice}</div>}
 
-          {activeKey === 'dashboard' ? (
+          {activeKey === 'dashboard' || (activeKey === 'progress' && currentUser.role === 'STUDENT') ? (
             currentUser.role === 'STUDENT' ? (
               <StudentProgressDashboard
                 user={currentUser}
@@ -1065,7 +1083,7 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
           ) : activeKey === 'practice' && currentUser.role === 'STUDENT' ? (
             <PracticePanel />
           ) : activeKey === 'lesson-quizzes' && currentUser.role === 'STUDENT' ? (
-            <LessonQuizPanel />
+            <LessonQuizPanel onProgressUpdated={refreshRecords} />
           ) : activeResource ? (
             <ResourcePanel
               resource={activeResource}
@@ -1283,19 +1301,24 @@ function Sidebar({ activeKey, resources, records, loading, showPractice, showTea
         </button>
       )}
       <div className="nav-label nav-label-spaced">LEARNING DATA</div>
-      {resources.map((resource, index) => (
-        <button
-          className={`nav-item ${activeKey === resource.key ? 'active' : ''}`}
-          key={resource.key}
-          onClick={() => onResourceClick(resource.key)}
-        >
-          <span className="nav-icon" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-          {resource.label}
-          <span className="nav-count">
-            {loading ? <span className="skeleton skeleton-sidebar-count" aria-hidden="true" /> : records[resource.key]?.length ?? 0}
-          </span>
-        </button>
-      ))}
+      {resources.map((resource, index) => {
+        const resourceCount = resource.key === 'progress' && showPractice
+          ? records.lessonQuizProgress?.length ?? 0
+          : records[resource.key]?.length ?? 0
+        return (
+          <button
+            className={`nav-item ${activeKey === resource.key ? 'active' : ''}`}
+            key={resource.key}
+            onClick={() => onResourceClick(resource.key)}
+          >
+            <span className="nav-icon" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+            {resource.label}
+            <span className="nav-count">
+              {loading ? <span className="skeleton skeleton-sidebar-count" aria-hidden="true" /> : resourceCount}
+            </span>
+          </button>
+        )
+      })}
       <div className="sidebar-footer">
         <span className="avatar">ZG</span>
         <span><strong>ZenZone</strong><small>Learning workspace</small></span>
@@ -1305,16 +1328,12 @@ function Sidebar({ activeKey, resources, records, loading, showPractice, showTea
 }
 
 function StudentProgressDashboard({ user, records, loading, hasError, onViewLessons, onPractice }) {
-  const progress = records.progress ?? EMPTY_RECORDS
-  const skillLevels = progress
-    .map((record) => Number(record.skillLevel))
-    .filter(Number.isFinite)
-  const averageSkill = skillLevels.length
-    ? skillLevels.reduce((sum, skillLevel) => sum + skillLevel, 0) / skillLevels.length
+  const lessonProgress = records.lessonQuizProgress ?? EMPTY_RECORDS
+  const lessonPercentages = lessonProgress.map((record) => Number(record.progressPercent))
+  const averageProgress = lessonPercentages.length
+    ? lessonPercentages.reduce((sum, progressPercent) => sum + progressPercent, 0) / lessonPercentages.length
     : null
-  const completedLessons = progress.filter((record) =>
-    ['complete', 'completed', 'done'].includes(String(record.status ?? '').trim().toLowerCase()),
-  ).length
+  const completedLessons = lessonProgress.filter((record) => record.progressPercent >= 100).length
 
   return (
     <>
@@ -1322,7 +1341,7 @@ function StudentProgressDashboard({ user, records, loading, hasError, onViewLess
         <div>
           <p className="eyebrow">YOUR LEARNING PROGRESS</p>
           <h1>Keep building your skills, {user.firstName}.</h1>
-          <p>See how you are progressing across your lessons and the skills you have developed.</p>
+          <p>See your highest completed quiz level for each lesson. Practice attempts never reduce your progress.</p>
           <div className="student-progress-actions">
             <button className="button button-primary" onClick={onViewLessons}>View lessons</button>
             <button className="button button-quiet" onClick={onPractice}>Practice math</button>
@@ -1334,8 +1353,8 @@ function StudentProgressDashboard({ user, records, loading, hasError, onViewLess
         <article className="stat-card">
           <span className="stat-icon">01</span>
           <p>Lessons tracked</p>
-          <strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : progress.length}</strong>
-          <small>Your recorded lesson progress</small>
+          <strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : lessonProgress.length}</strong>
+          <small>Lessons with published quizzes</small>
         </article>
         <article className="stat-card">
           <span className="stat-icon">02</span>
@@ -1345,9 +1364,9 @@ function StudentProgressDashboard({ user, records, loading, hasError, onViewLess
         </article>
         <article className="stat-card">
           <span className="stat-icon">03</span>
-          <p>Average skill level</p>
-          <strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : averageSkill === null ? '—' : `${Math.round(averageSkill)}%`}</strong>
-          <small>Across lessons with a skill score</small>
+          <p>Average lesson progress</p>
+          <strong>{loading ? <span className="skeleton skeleton-stat-number" aria-hidden="true" /> : averageProgress === null ? '—' : `${Math.round(averageProgress)}%`}</strong>
+          <small>Across lessons with published quizzes</small>
         </article>
       </section>
 
@@ -1361,51 +1380,45 @@ function StudentProgressDashboard({ user, records, loading, hasError, onViewLess
             {Array.from({ length: 3 }, (_, index) => (
               <div className="student-progress-loading-row" key={index} aria-hidden="true">
                 <span className="skeleton student-progress-loading-lesson" />
-                <span className="skeleton student-progress-loading-status" />
-                <span className="skeleton student-progress-loading-skill" />
-                <span className="skeleton student-progress-loading-time" />
+                <span className="skeleton student-progress-loading-meter" />
               </div>
             ))}
           </div>
         ) : hasError ? (
           <p className="student-progress-empty">Your progress could not be loaded. Use Retry above to try again.</p>
-        ) : progress.length === 0 ? (
+        ) : lessonProgress.length === 0 ? (
           <div className="student-progress-empty">
-            <strong>No progress records yet</strong>
-            <p>Start a lesson to see your progress and skill levels here.</p>
+            <strong>No published lesson quizzes yet</strong>
+            <p>Your progress will appear here when a teacher publishes a lesson quiz.</p>
             <button className="button button-primary" onClick={onViewLessons}>Browse lessons</button>
           </div>
         ) : (
           <>
             <div className="student-progress-table-head" aria-hidden="true">
-              <span>Lesson</span><span>Status</span><span>Skill level</span><span>Time spent</span>
+              <span>Lesson</span><span>Quiz-level progress</span>
             </div>
             <ul className="student-progress-rows">
-              {progress.map((record) => {
-                const status = String(record.status ?? 'Not started')
-                const statusClass = status.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-                const skillLevel = Number(record.skillLevel)
-                const hasSkillLevel = Number.isFinite(skillLevel)
+              {lessonProgress.map((record) => {
+                const progressPercent = Math.min(100, Math.max(0, Number(record.progressPercent) || 0))
                 return (
-                  <li className="student-progress-row" key={record.id}>
-                    <strong className="student-progress-lesson">{record.lesson?.title ?? 'Untitled lesson'}</strong>
-                    <span className={`student-progress-status student-progress-status-${statusClass}`}>{status}</span>
-                    <div className="student-progress-skill">
-                      <span>{hasSkillLevel ? `${Math.round(skillLevel)}%` : '—'}</span>
-                      {hasSkillLevel && (
-                        <div
-                          className="student-progress-skill-track"
-                          role="progressbar"
-                          aria-label={`${record.lesson?.title ?? 'Lesson'} skill level`}
-                          aria-valuemin="0"
-                          aria-valuemax="100"
-                          aria-valuenow={skillLevel}
-                        >
-                          <span style={{ width: `${Math.min(100, Math.max(0, skillLevel))}%` }} />
-                        </div>
-                      )}
+                  <li className="student-progress-row" key={record.lessonId}>
+                    <strong className="student-progress-lesson">{record.lessonTitle}</strong>
+                    <div className="student-progress-meter">
+                      <div className="student-progress-meter-label">
+                        <strong>{Math.round(progressPercent)}%</strong>
+                        <small>{record.completedLevels} of {record.totalLevels} quiz levels completed</small>
+                      </div>
+                      <div
+                        className="student-progress-meter-track"
+                        role="progressbar"
+                        aria-label={`${record.lessonTitle} progress`}
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow={progressPercent}
+                      >
+                        <span style={{ width: `${progressPercent}%` }} />
+                      </div>
                     </div>
-                    <span className="student-progress-time">{formatProgressDuration(record.completionTime)}</span>
                   </li>
                 )
               })}
@@ -1415,16 +1428,6 @@ function StudentProgressDashboard({ user, records, loading, hasError, onViewLess
       </section>
     </>
   )
-}
-
-function formatProgressDuration(seconds) {
-  const totalSeconds = Math.max(0, Math.floor(Number(seconds) || 0))
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  const remainingSeconds = totalSeconds % 60
-  if (hours) return `${hours}h ${minutes}m`
-  if (minutes) return `${minutes}m ${remainingSeconds}s`
-  return `${remainingSeconds}s`
 }
 
 function Dashboard({ resources, records, loading, onSelect, showPractice, onPractice }) {
@@ -1613,7 +1616,11 @@ function FormField({ field, value, options, questions, onChange, onAnswerChange 
         required={required}
         onChange={(event) => onChange(field.type === 'multiRelation' ? Array.from(event.target.selectedOptions, (option) => option.value) : event.target.value)}
       >
-        {field.type !== 'multiRelation' && <option value="">Select {field.label.toLowerCase()}</option>}
+        {field.type !== 'multiRelation' && (
+          <option value="" disabled={field.placeholderDisabled}>
+            {field.placeholder ?? `Select ${field.label.toLowerCase()}`}
+          </option>
+        )}
         {items.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
       </select>
     )

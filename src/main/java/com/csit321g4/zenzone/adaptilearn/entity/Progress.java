@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "progress")
+@Table(name = "student_lesson_skill_progress")
 @Getter
 @Setter
 @NoArgsConstructor
