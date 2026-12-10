@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -195,6 +196,34 @@ class AuthorizationIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.classroomCount").value(1))
                 .andExpect(jsonPath("$.classrooms[0].id").value(firstClassroom.getId()));
+    }
+
+    @Test
+    void lessonDeletionExplainsLinkedDataAndRequiresTeacher() throws Exception {
+        MockHttpSession teacherSession = registerAndLogin("delete-owner@example.com", Role.TEACHER);
+        MockHttpSession studentSession = registerAndLogin("delete-student@example.com", Role.STUDENT);
+        User teacher = findUser("delete-owner@example.com");
+        User student = findUser("delete-student@example.com");
+        Classroom classroom = createClassroom("delete-classroom", teacher, List.of(student));
+        Lesson lesson = createLesson("Protected lesson", teacher, classroom);
+        Quiz quiz = createQuiz("Protected quiz", lesson);
+        Progress progress = saveProgress(student, lesson);
+
+        mockMvc.perform(delete("/api/lessons/{id}", lesson.getId())
+                        .with(csrf())
+                        .session(studentSession))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/lessons/{id}", lesson.getId())
+                        .with(csrf())
+                        .session(teacherSession))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString(
+                        "linked quizzes and student progress records")));
+
+        assertThat(lessonRepository.existsById(lesson.getId())).isTrue();
+        assertThat(quizRepository.existsById(quiz.getId())).isTrue();
+        assertThat(progressRepository.existsById(progress.getId())).isTrue();
     }
 
     @Test

@@ -7,7 +7,10 @@ import com.csit321g4.zenzone.adaptilearn.entity.User;
 import com.csit321g4.zenzone.adaptilearn.entity.Classroom;
 import com.csit321g4.zenzone.adaptilearn.repository.LessonRepository;
 import com.csit321g4.zenzone.adaptilearn.repository.ClassroomRepository;
+import com.csit321g4.zenzone.adaptilearn.repository.ProgressRepository;
+import com.csit321g4.zenzone.adaptilearn.repository.QuizRepository;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -23,18 +26,24 @@ public class LessonService {
     private final UserService userService;
     private final ClassroomService classroomService;
     private final LessonDocumentStorageService lessonDocumentStorageService;
+    private final QuizRepository quizRepository;
+    private final ProgressRepository progressRepository;
 
     public LessonService(
             LessonRepository lessonRepository,
             ClassroomRepository classroomRepository,
             UserService userService,
             ClassroomService classroomService,
-            LessonDocumentStorageService lessonDocumentStorageService) {
+            LessonDocumentStorageService lessonDocumentStorageService,
+            QuizRepository quizRepository,
+            ProgressRepository progressRepository) {
         this.lessonRepository = lessonRepository;
         this.classroomRepository = classroomRepository;
         this.userService = userService;
         this.classroomService = classroomService;
         this.lessonDocumentStorageService = lessonDocumentStorageService;
+        this.quizRepository = quizRepository;
+        this.progressRepository = progressRepository;
     }
 
     public Lesson create(LessonRequest request, String email) {
@@ -123,9 +132,34 @@ public class LessonService {
     }
 
     public void delete(Long id, String email) {
+        requireTeacher(email);
         Lesson lesson = findById(id, email);
-        lessonRepository.delete(lesson);
+        boolean hasLinkedQuizzes = quizRepository.existsByLessonId(id);
+        boolean hasStudentProgress = progressRepository.existsByLessonId(id);
+        if (hasLinkedQuizzes || hasStudentProgress) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    lessonDeletionConflictMessage(hasLinkedQuizzes, hasStudentProgress));
+        }
+        try {
+            lessonRepository.delete(lesson);
+        } catch (DataIntegrityViolationException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This lesson is still referenced by other records, so it can't be deleted.",
+                    exception);
+        }
         lessonDocumentStorageService.delete(lesson.getDocumentStorageKey());
+    }
+
+    private String lessonDeletionConflictMessage(boolean hasLinkedQuizzes, boolean hasStudentProgress) {
+        if (hasLinkedQuizzes && hasStudentProgress) {
+            return "This lesson still has linked quizzes and student progress records. Remove those references before deleting the lesson.";
+        }
+        if (hasLinkedQuizzes) {
+            return "This lesson still has linked quizzes. Delete or move those quizzes before deleting the lesson; quizzes with student attempts cannot be deleted.";
+        }
+        return "Student progress records are linked to this lesson. Remove those records before deleting the lesson.";
     }
 
     private void apply(Lesson lesson, LessonRequest request, User teacher, String email) {
