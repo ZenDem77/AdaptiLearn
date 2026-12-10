@@ -10,7 +10,7 @@ import java.util.List;
 public record QuizCreationRequest(
         @NotBlank String title,
         @NotNull Long lessonId,
-        Long adaptiveRuleId,
+        @NotNull Long adaptiveRuleId,
         @NotEmpty List<@Valid QuizQuestionRequest> questions
 ) {
 }

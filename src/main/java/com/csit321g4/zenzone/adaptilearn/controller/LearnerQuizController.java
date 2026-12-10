@@ -4,6 +4,7 @@ import com.csit321g4.zenzone.adaptilearn.dto.LearnerQuizAttemptRequest;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerQuizAttemptResponse;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerLessonQuizAttemptResponse;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerLessonQuizResponse;
+import com.csit321g4.zenzone.adaptilearn.dto.LearnerLessonProgressResponse;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerQuizResponse;
 import com.csit321g4.zenzone.adaptilearn.service.LearnerQuizService;
 import jakarta.validation.Valid;
@@ -34,6 +35,11 @@ public class LearnerQuizController {
     @GetMapping("/lesson-quizzes")
     public List<LearnerLessonQuizResponse> findLessonQuizzes(Principal principal) {
         return learnerQuizService.findLessonQuizzes(principal.getName());
+    }
+
+    @GetMapping("/lesson-progress")
+    public List<LearnerLessonProgressResponse> findLessonProgress(Principal principal) {
+        return learnerQuizService.findLessonProgress(principal.getName());
     }
 
     @PostMapping("/attempts")

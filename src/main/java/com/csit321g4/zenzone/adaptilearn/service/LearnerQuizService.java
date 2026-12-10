@@ -2,6 +2,7 @@ package com.csit321g4.zenzone.adaptilearn.service;
 
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerQuestionResponse;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerLessonQuizAttemptResponse;
+import com.csit321g4.zenzone.adaptilearn.dto.LearnerLessonProgressResponse;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerLessonQuizResponse;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerQuizAttemptRequest;
 import com.csit321g4.zenzone.adaptilearn.dto.LearnerQuizAttemptResponse;
@@ -26,6 +27,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 public class LearnerQuizService {
@@ -61,12 +63,41 @@ public class LearnerQuizService {
 
     public List<LearnerLessonQuizResponse> findLessonQuizzes(String email) {
         User student = requireStudent(email);
-        return quizRepository.findAll().stream()
-                .filter(quiz -> quiz.getLesson() != null
-                        && Boolean.TRUE.equals(quiz.getPublished())
-                        && authorizationService.canReadLesson(email, quiz.getLesson()))
+        return availableLessonQuizzes(email).stream()
                 .sorted((first, second) -> first.getTitle().compareTo(second.getTitle()))
                 .map(quiz -> toLessonQuizResponse(quiz, currentLessonDifficulty(student, quiz)))
+                .toList();
+    }
+
+    public List<LearnerLessonProgressResponse> findLessonProgress(String email) {
+        User student = requireStudent(email);
+        Map<Long, List<Quiz>> quizzesByLesson = availableLessonQuizzes(email).stream()
+                .collect(Collectors.groupingBy(quiz -> quiz.getLesson().getId()));
+        Map<Long, List<QuizAttempt>> attemptsByQuiz = attemptRepository
+                .findByStudentIdOrderBySubmittedAtDesc(student.getId()).stream()
+                .filter(attempt -> Boolean.TRUE.equals(attempt.getLearnerSubmission()))
+                .collect(Collectors.groupingBy(attempt -> attempt.getQuiz().getId()));
+
+        return quizzesByLesson.values().stream()
+                .map(quizzes -> {
+                    Quiz firstQuiz = quizzes.get(0);
+                    int completedLevels = quizzes.stream()
+                            .mapToInt(quiz -> highestPassedLevel(
+                                    quiz,
+                                    attemptsByQuiz.getOrDefault(quiz.getId(), List.of())))
+                            .sum();
+                    int totalLevels = quizzes.size() * Difficulty.values().length;
+                    double progressPercent = Math.round(completedLevels * 10000.0 / totalLevels) / 100.0;
+                    return new LearnerLessonProgressResponse(
+                            firstQuiz.getLesson().getId(),
+                            firstQuiz.getLesson().getTitle(),
+                            completedLevels,
+                            totalLevels,
+                            progressPercent);
+                })
+                .sorted(java.util.Comparator.comparing(
+                        LearnerLessonProgressResponse::lessonTitle,
+                        String.CASE_INSENSITIVE_ORDER))
                 .toList();
     }
 
@@ -176,6 +207,14 @@ public class LearnerQuizService {
         return new LearnerQuizResponse(quiz.getId(), quiz.getTitle(), current, questionPools(quiz));
     }
 
+    private List<Quiz> availableLessonQuizzes(String email) {
+        return quizRepository.findAll().stream()
+                .filter(quiz -> quiz.getLesson() != null
+                        && Boolean.TRUE.equals(quiz.getPublished())
+                        && authorizationService.canReadLesson(email, quiz.getLesson()))
+                .toList();
+    }
+
     private LearnerLessonQuizResponse toLessonQuizResponse(Quiz quiz, Difficulty currentDifficulty) {
         return new LearnerLessonQuizResponse(
                 quiz.getId(),
@@ -239,6 +278,14 @@ public class LearnerQuizService {
                         student.getId(), quiz.getId())
                 .map(attempt -> adapt(attempt.getDifficulty(), attempt.getScorePercent()))
                 .orElse(Difficulty.MEDIUM);
+    }
+
+    private int highestPassedLevel(Quiz quiz, List<QuizAttempt> attempts) {
+        return attempts.stream()
+                .filter(attempt -> attempt.getScorePercent() >= quiz.effectiveLowerScoreThreshold())
+                .mapToInt(attempt -> attempt.getDifficulty().ordinal() + 1)
+                .max()
+                .orElse(0);
     }
 
     static Difficulty adapt(Difficulty current, double scorePercent) {
