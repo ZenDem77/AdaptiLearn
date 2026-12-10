@@ -663,12 +663,12 @@ function AddAccountDialog({ onCancel, onAuthenticated }) {
   )
 }
 
-function newQuizQuestionDraft() {
+function newQuizQuestionDraft(difficulty = 'MEDIUM') {
   return {
     text: '',
     optionsText: '',
     correctAnswer: '',
-    difficulty: 'MEDIUM',
+    difficulty,
     skillTag: '',
     gradeBand: '',
   }
@@ -698,6 +698,7 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
   const [notice, setNotice] = useState('')
   const [questions, setQuestions] = useState([])
   const [quizQuestionDrafts, setQuizQuestionDrafts] = useState([])
+  const [quizDifficultyTab, setQuizDifficultyTab] = useState('EASY')
   const visibleResources = useMemo(() => resourcesForRole(currentUser.role), [currentUser.role])
 
   const reportError = useCallback((requestError, showConnectionPage = false) => {
@@ -777,7 +778,8 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
   const openForm = async (row = null) => {
     setError('')
     setNotice('')
-    setQuizQuestionDrafts(activeKey === 'quizzes' && !row ? [newQuizQuestionDraft()] : [])
+    if (activeKey === 'quizzes') setQuizDifficultyTab('EASY')
+    setQuizQuestionDrafts(activeKey === 'quizzes' && !row ? [newQuizQuestionDraft('EASY')] : [])
     const values = Object.fromEntries(activeResource.fields.map((field) => {
       let value = row ? row[field.key] : initialFormValue(field)
       if (field.key === 'teacherId' && row) value = row.teacher?.id
@@ -797,15 +799,17 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
     if (activeKey === 'quizzes' && row) {
       try {
         const existingQuestions = await request(`/questions?quizId=${encodeURIComponent(row.id)}`)
-        setQuizQuestionDrafts(existingQuestions.length ? existingQuestions.map((question) => ({
+        const questionDrafts = existingQuestions.length ? existingQuestions.map((question) => ({
           id: question.id,
           text: question.text,
           optionsText: question.options.join('\n'),
           correctAnswer: question.correctAnswer,
-          difficulty: question.difficulty,
+          difficulty: question.difficulty ?? 'MEDIUM',
           skillTag: question.skillTag ?? '',
           gradeBand: question.gradeBand ?? '',
-        })) : [newQuizQuestionDraft()])
+        })) : [newQuizQuestionDraft('EASY')]
+        setQuizQuestionDrafts(questionDrafts)
+        setQuizDifficultyTab(questionDrafts[0].difficulty)
       } catch (loadError) {
         reportError(loadError)
         return
@@ -973,6 +977,38 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
   const missingQuizDifficulties = Object.entries(quizDifficultyLabels)
     .filter(([difficulty]) => !quizQuestionDrafts.some((question) => question.difficulty === difficulty))
     .map(([, label]) => label)
+  const quizDifficultyCounts = Object.fromEntries(Object.keys(quizDifficultyLabels).map((difficulty) => [
+    difficulty,
+    quizQuestionDrafts.filter((question) => question.difficulty === difficulty).length,
+  ]))
+  const activeQuizQuestionDrafts = quizQuestionDrafts
+    .map((question, index) => ({ question, index }))
+    .filter(({ question }) => question.difficulty === quizDifficultyTab)
+  const handleQuizDifficultyKeyDown = (event, difficulty) => {
+    const difficulties = Object.keys(quizDifficultyLabels)
+    const currentIndex = difficulties.indexOf(difficulty)
+    let nextIndex
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (currentIndex + 1) % difficulties.length
+        break
+      case 'ArrowLeft':
+        nextIndex = (currentIndex - 1 + difficulties.length) % difficulties.length
+        break
+      case 'Home':
+        nextIndex = 0
+        break
+      case 'End':
+        nextIndex = difficulties.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    const nextDifficulty = difficulties[nextIndex]
+    setQuizDifficultyTab(nextDifficulty)
+    document.getElementById(`quiz-difficulty-tab-${nextDifficulty.toLowerCase()}`)?.focus()
+  }
 
   const changeFormValue = (key, value) => {
     setForm((current) => ({ ...current, [key]: value }))
@@ -1107,13 +1143,13 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
 
       {modal && activeResource && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeForm() }}>
-          <section className="form-dialog" role="dialog" aria-modal="true" aria-labelledby="form-title">
+          <section className={`form-dialog${activeKey === 'quizzes' ? ' form-dialog-quiz' : ''}`} role="dialog" aria-modal="true" aria-labelledby="form-title">
             <header className="dialog-heading">
               <div><p className="eyebrow">{modal.mode === 'edit' ? 'UPDATE RECORD' : 'NEW RECORD'}</p><h2 id="form-title">{modal.mode === 'edit' ? 'Edit' : 'Add'} {activeResource.singular}</h2></div>
               <button className="close-button" onClick={closeForm} aria-label="Close form">X</button>
             </header>
             <form onSubmit={saveRecord}>
-              <div className="form-fields">
+              <div className={`form-fields${activeKey === 'quizzes' ? ' quiz-form-fields' : ''}`}>
                 {activeResource.fields.map((field) => (
                   <FormField
                     key={field.key}
@@ -1134,107 +1170,131 @@ function Workspace({ currentUser, logoutError, onLogout, onAccountChanged }) {
                     <div className="quiz-question-builder-heading">
                       <div>
                         <h3 id="quiz-question-builder-title">Questions</h3>
-                        <p>Include at least one question at Foundation, Growing, and Challenge.</p>
+                        <p>Choose a difficulty tab, then add as many questions as you need at that level.</p>
                       </div>
                       <button
                         type="button"
                         className="button button-quiet"
-                        onClick={() => setQuizQuestionDrafts((current) => [...current, newQuizQuestionDraft()])}
+                        onClick={() => setQuizQuestionDrafts((current) => [...current, newQuizQuestionDraft(quizDifficultyTab)])}
                       >
                         Add question
                       </button>
                     </div>
-                    {quizQuestionDrafts.map((question, index) => {
-                      const options = questionOptions(question.optionsText)
-                      const updateQuestion = (key, value) => {
-                        setQuizQuestionDrafts((current) => current.map((item, itemIndex) => {
-                          if (itemIndex !== index) return item
-                          const updated = { ...item, [key]: value }
-                          if (key === 'optionsText' && !questionOptions(value).includes(item.correctAnswer)) {
-                            updated.correctAnswer = ''
-                          }
-                          return updated
-                        }))
-                      }
-                      return (
-                        <fieldset className="quiz-question-draft" key={index}>
-                          <legend>Question {index + 1}</legend>
-                          {quizQuestionDrafts.length > 1 && (
-                            <button
-                              type="button"
-                              className="text-button quiz-question-remove"
-                              onClick={() => setQuizQuestionDrafts((current) => current.filter((_, itemIndex) => itemIndex !== index))}
-                            >
-                              Remove
-                            </button>
-                          )}
-                          <div className="form-field">
-                            <label htmlFor={`quiz-question-${index}`}>Question <span className="required-mark">*</span></label>
-                            <textarea
-                              id={`quiz-question-${index}`}
-                              value={question.text}
-                              rows={2}
-                              required
-                              onChange={(event) => updateQuestion('text', event.target.value)}
-                            />
-                          </div>
-                          <div className="form-field">
-                            <label htmlFor={`quiz-options-${index}`}>Answer choices <span className="required-mark">*</span></label>
-                            <small>Enter one choice per line; add at least two.</small>
-                            <textarea
-                              id={`quiz-options-${index}`}
-                              value={question.optionsText}
-                              rows={4}
-                              required
-                              placeholder={'Choice one\nChoice two\nChoice three'}
-                              onChange={(event) => updateQuestion('optionsText', event.target.value)}
-                            />
-                          </div>
-                          <div className="form-field">
-                            <label htmlFor={`quiz-correct-answer-${index}`}>Correct choice <span className="required-mark">*</span></label>
-                            <select
-                              id={`quiz-correct-answer-${index}`}
-                              value={question.correctAnswer}
-                              required
-                              onChange={(event) => updateQuestion('correctAnswer', event.target.value)}
-                            >
-                              <option value="">Select the correct choice</option>
-                              {options.map((option, optionIndex) => <option key={`${option}-${optionIndex}`} value={option}>{option}</option>)}
-                            </select>
-                          </div>
-                          <div className="form-field">
-                            <label htmlFor={`quiz-difficulty-${index}`}>Difficulty <span className="required-mark">*</span></label>
-                            <select
-                              id={`quiz-difficulty-${index}`}
-                              value={question.difficulty}
-                              required
-                              onChange={(event) => updateQuestion('difficulty', event.target.value)}
-                            >
-                              <option value="EASY">Foundation</option>
-                              <option value="MEDIUM">Growing</option>
-                              <option value="HARD">Challenge</option>
-                            </select>
-                          </div>
-                          <div className="form-field">
-                            <label htmlFor={`quiz-skill-tag-${index}`}>Skill tag</label>
-                            <input
-                              id={`quiz-skill-tag-${index}`}
-                              value={question.skillTag}
-                              onChange={(event) => updateQuestion('skillTag', event.target.value)}
-                            />
-                          </div>
-                          <div className="form-field">
-                            <label htmlFor={`quiz-grade-band-${index}`}>Grade band</label>
-                            <input
-                              id={`quiz-grade-band-${index}`}
-                              value={question.gradeBand}
-                              placeholder="For example, Grades 6-8"
-                              onChange={(event) => updateQuestion('gradeBand', event.target.value)}
-                            />
-                          </div>
-                        </fieldset>
-                      )
-                    })}
+                    <div className="quiz-difficulty-tabs" role="tablist" aria-label="Question difficulty">
+                      {Object.entries(quizDifficultyLabels).map(([difficulty, label]) => (
+                        <button
+                          key={difficulty}
+                          id={`quiz-difficulty-tab-${difficulty.toLowerCase()}`}
+                          type="button"
+                          className={`quiz-difficulty-tab${quizDifficultyTab === difficulty ? ' is-active' : ''}`}
+                          role="tab"
+                          aria-selected={quizDifficultyTab === difficulty}
+                          tabIndex={quizDifficultyTab === difficulty ? 0 : -1}
+                          aria-controls={`quiz-difficulty-panel-${difficulty.toLowerCase()}`}
+                          onKeyDown={(event) => handleQuizDifficultyKeyDown(event, difficulty)}
+                          onClick={() => setQuizDifficultyTab(difficulty)}
+                        >
+                          <span>{label}</span>
+                          <span className="quiz-difficulty-count">{quizDifficultyCounts[difficulty]}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div
+                      className="quiz-difficulty-panel"
+                      id={`quiz-difficulty-panel-${quizDifficultyTab.toLowerCase()}`}
+                      role="tabpanel"
+                      aria-labelledby={`quiz-difficulty-tab-${quizDifficultyTab.toLowerCase()}`}
+                      tabIndex={0}
+                    >
+                      {activeQuizQuestionDrafts.length === 0 ? (
+                        <div className="quiz-empty-level">
+                          No {quizDifficultyLabels[quizDifficultyTab]} questions yet. Add one to start this level.
+                        </div>
+                      ) : (
+                        <div className="quiz-question-grid">
+                          {activeQuizQuestionDrafts.map(({ question, index }) => {
+                            const options = questionOptions(question.optionsText)
+                            const updateQuestion = (key, value) => {
+                              setQuizQuestionDrafts((current) => current.map((item, itemIndex) => {
+                                if (itemIndex !== index) return item
+                                const updated = { ...item, [key]: value }
+                                if (key === 'optionsText' && !questionOptions(value).includes(item.correctAnswer)) {
+                                  updated.correctAnswer = ''
+                                }
+                                return updated
+                              }))
+                            }
+                            return (
+                              <fieldset className="quiz-question-draft" key={index}>
+                                <legend>Question {index + 1}</legend>
+                                {quizQuestionDrafts.length > 1 && (
+                                  <button
+                                    type="button"
+                                    className="text-button quiz-question-remove"
+                                    onClick={() => setQuizQuestionDrafts((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                                  >
+                                    Remove
+                                  </button>
+                                )}
+                                <div className="quiz-question-fields">
+                                  <div className="form-field quiz-field-wide">
+                                    <label htmlFor={`quiz-question-${index}`}>Question <span className="required-mark">*</span></label>
+                                    <textarea
+                                      id={`quiz-question-${index}`}
+                                      value={question.text}
+                                      rows={2}
+                                      required
+                                      onChange={(event) => updateQuestion('text', event.target.value)}
+                                    />
+                                  </div>
+                                  <div className="form-field quiz-field-wide">
+                                    <label htmlFor={`quiz-options-${index}`}>Answer choices <span className="required-mark">*</span></label>
+                                    <small>Enter one choice per line; add at least two.</small>
+                                    <textarea
+                                      id={`quiz-options-${index}`}
+                                      value={question.optionsText}
+                                      rows={4}
+                                      required
+                                      placeholder={'Choice one\nChoice two\nChoice three'}
+                                      onChange={(event) => updateQuestion('optionsText', event.target.value)}
+                                    />
+                                  </div>
+                                  <div className="form-field">
+                                    <label htmlFor={`quiz-correct-answer-${index}`}>Correct choice <span className="required-mark">*</span></label>
+                                    <select
+                                      id={`quiz-correct-answer-${index}`}
+                                      value={question.correctAnswer}
+                                      required
+                                      onChange={(event) => updateQuestion('correctAnswer', event.target.value)}
+                                    >
+                                      <option value="">Select the correct choice</option>
+                                      {options.map((option, optionIndex) => <option key={`${option}-${optionIndex}`} value={option}>{option}</option>)}
+                                    </select>
+                                  </div>
+                                  <div className="form-field">
+                                    <label htmlFor={`quiz-skill-tag-${index}`}>Skill tag</label>
+                                    <input
+                                      id={`quiz-skill-tag-${index}`}
+                                      value={question.skillTag}
+                                      onChange={(event) => updateQuestion('skillTag', event.target.value)}
+                                    />
+                                  </div>
+                                  <div className="form-field">
+                                    <label htmlFor={`quiz-grade-band-${index}`}>Grade band</label>
+                                    <input
+                                      id={`quiz-grade-band-${index}`}
+                                      value={question.gradeBand}
+                                      placeholder="For example, Grades 6-8"
+                                      onChange={(event) => updateQuestion('gradeBand', event.target.value)}
+                                    />
+                                  </div>
+                                </div>
+                              </fieldset>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
                   </section>
                 )}
               </div>

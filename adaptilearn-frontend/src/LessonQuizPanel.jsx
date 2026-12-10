@@ -7,6 +7,10 @@ const difficultyLabels = {
   HARD: 'Challenge',
 }
 
+function lessonKey(quiz) {
+  return String(quiz.lessonId ?? quiz.lessonTitle)
+}
+
 function shuffled(items) {
   const result = [...items]
   for (let index = result.length - 1; index > 0; index -= 1) {
@@ -20,6 +24,7 @@ function LessonQuizPanel({ onProgressUpdated }) {
   const [quizzes, setQuizzes] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [selectedLessonFilter, setSelectedLessonFilter] = useState('ALL')
   const [selectedQuiz, setSelectedQuiz] = useState(null)
   const [difficulty, setDifficulty] = useState('MEDIUM')
   const [questions, setQuestions] = useState([])
@@ -92,6 +97,24 @@ function LessonQuizPanel({ onProgressUpdated }) {
       setSubmitting(false)
     }
   }
+
+  const lessonOptions = Array.from(new Map(quizzes.map((quiz) => [
+    lessonKey(quiz),
+    { key: lessonKey(quiz), title: quiz.lessonTitle },
+  ])).values()).sort((first, second) => first.title.localeCompare(second.title))
+  const visibleQuizzes = selectedLessonFilter === 'ALL'
+    ? quizzes
+    : quizzes.filter((quiz) => lessonKey(quiz) === selectedLessonFilter)
+  const groupedQuizzes = visibleQuizzes.reduce((groups, quiz) => {
+    const key = lessonKey(quiz)
+    let group = groups.find((item) => item.key === key)
+    if (!group) {
+      group = { key, title: quiz.lessonTitle, quizzes: [] }
+      groups.push(group)
+    }
+    group.quizzes.push(quiz)
+    return groups
+  }, [])
 
   if (loading) {
     return <p className="practice-status" role="status">Loading lesson quizzes...</p>
@@ -223,25 +246,52 @@ function LessonQuizPanel({ onProgressUpdated }) {
 
   return (
     <section className="practice-page">
-      <p className="eyebrow">LESSON PRACTICE</p>
-      <h1>Practice your lessons</h1>
+      <div className="practice-title-row">
+        <div>
+          <p className="eyebrow">LESSON PRACTICE</p>
+          <h1>Practice your lessons</h1>
+        </div>
+        <label className="practice-filter">
+          <span>Filter by lesson</span>
+          <select
+            aria-label="Filter quizzes by lesson"
+            value={selectedLessonFilter}
+            onChange={(event) => setSelectedLessonFilter(event.target.value)}
+            disabled={lessonOptions.length === 0}
+          >
+            <option value="ALL">All lessons</option>
+            {lessonOptions.map((lesson) => (
+              <option key={lesson.key} value={lesson.key}>{lesson.title}</option>
+            ))}
+          </select>
+        </label>
+      </div>
       <p className="practice-intro">Take a quiz linked to a lesson. Your score and completion time are saved with each attempt.</p>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {quizzes.length === 0 ? (
         <p className="practice-muted">No lesson-linked quizzes are available right now.</p>
       ) : (
-        <div className="practice-topic-grid">
-          {quizzes.map((quiz) => (
-            <article className="practice-topic-card" key={quiz.id}>
-              <p className="eyebrow">{quiz.lessonTitle}</p>
-              <h2>{quiz.title}</h2>
-              <p>{Object.values(quiz.questionPools).reduce((total, pool) => total + pool.length, 0)} questions across all levels.</p>
-              <button type="button" className="button button-secondary" onClick={() => openQuiz(quiz)}>
-                Open lesson quiz
-              </button>
-            </article>
-          ))}
-        </div>
+        groupedQuizzes.length === 0 ? (
+          <p className="practice-muted">No quizzes are available for this lesson.</p>
+        ) : groupedQuizzes.map((group) => (
+          <section className="practice-lesson-group" key={group.key} aria-labelledby={`lesson-group-${group.key}`}>
+            <div className="practice-lesson-heading">
+              <h2 id={`lesson-group-${group.key}`}>{group.title}</h2>
+              <span>{group.quizzes.length} {group.quizzes.length === 1 ? 'quiz' : 'quizzes'}</span>
+            </div>
+            <div className="practice-topic-grid">
+              {group.quizzes.map((quiz) => (
+                <article className="practice-topic-card" key={quiz.id}>
+                  <h3>{quiz.title}</h3>
+                  <p>{Object.values(quiz.questionPools).reduce((total, pool) => total + pool.length, 0)} questions across all levels.</p>
+                  <button type="button" className="button button-secondary" onClick={() => openQuiz(quiz)}>
+                    Open lesson quiz
+                  </button>
+                </article>
+              ))}
+            </div>
+          </section>
+        ))
       )}
     </section>
   )
